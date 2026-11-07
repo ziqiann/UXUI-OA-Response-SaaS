@@ -1,0 +1,39 @@
+:root {
+  --ink: #0f1623;
+  --ink2: #3d4658;
+  --muted: #7a8394;
+  --faint: #9aa1ab;
+  --rule: #dde2ea;
+  --rule2: #eaedf1;
+  --surface: #f6f7f9;
+  --white: #fff;
+  --blue: #1a56e8;
+  --blue-d: #1240c0;
+  --blue-soft: #eaf1fe;
+  --blue-ring: rgba(26, 86, 232, 0.18);
+  --amber: #d97706;
+  --amber-soft: #fef6ec;
+  --amber-ring: rgba(217, 119, 6, 0.18);
+  --purple: #6d28d9;
+  --purple-soft: #f3edfe;
+  --green: #0f7a5a;
+  --green-soft: #e5f4ef;
+  --red: #dc2626;
+  --red-soft: #fef2f2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+code,
+.mono {
+  font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
+}
