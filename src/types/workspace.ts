@@ -18,8 +18,15 @@ export interface CreateFileRequest {
 
 export interface CreateFileResponse {
   file_id: string;
-  upload_url: string;
-  upload_headers: Record<string, string>;
+  status: "PENDING_UPLOAD" | string;
+  // Confirmed shape from a real POST /v1/files response (2026-11-08): the signed PUT URL and the
+  // headers that must be sent with it are nested under `upload`, not flat `upload_url`/`upload_headers`.
+  upload: {
+    url: string;
+    method: "PUT" | string;
+    headers: Record<string, string>;
+    expires_at: string; // ISO timestamp — the real signed URL TTL was 15 minutes (900s), not longer
+  };
 }
 
 // --- POST /v1/application-cases ---------------------------------------------

@@ -71,12 +71,14 @@ export async function completeFile(fileId: string): Promise<void> {
 
 // Convenience wrapper combining all 3 steps for one browser File object.
 export async function uploadFile(file: File): Promise<string> {
-  const { file_id, upload_url, upload_headers } = await createFile({
+  const { file_id, upload } = await createFile({
     filename: file.name,
     content_type: file.type as CreateFileRequest["content_type"],
     size_bytes: file.size,
   });
-  await uploadFileBytes(upload_url, upload_headers, file);
+  // upload.expires_at is ~15 minutes out — fine for an immediate upload right after createFile,
+  // but don't cache/reuse a signed URL across a later retry; always re-call createFile first.
+  await uploadFileBytes(upload.url, upload.headers, file);
   await completeFile(file_id);
   return file_id;
 }
