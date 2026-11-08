@@ -8,7 +8,7 @@ import type {
   ApplicationCase,
   CreateOaWorkspaceRequest,
   OaWorkspace,
-  WorkspaceObjects,
+  StageRun,
   DecisionRequest,
 } from "../types/workspace";
 
@@ -105,8 +105,19 @@ export async function getWorkspace(workspaceId: string): Promise<OaWorkspace> {
   return request<OaWorkspace>(`/v1/oa-workspaces/${workspaceId}`);
 }
 
-export async function getWorkspaceObjects(workspaceId: string): Promise<WorkspaceObjects> {
-  return request<WorkspaceObjects>(`/v1/oa-workspaces/${workspaceId}/objects?status=proposed`);
+// display_summary, user_confirmation and agent_specific_output all live on the stage run, not on
+// the workspace object directly (confirmed 2026-11-08 — reading workspace.display_summary returned
+// undefined and broke routing). Use this instead of reaching into workspace.stage_runs by hand.
+export function getCurrentStageRun(workspace: OaWorkspace): StageRun | undefined {
+  return workspace.stage_runs.find((run) => run.id === workspace.workflow.current_run_id);
+}
+
+// GET .../objects exists per the README but its response shape hasn't been captured from a real
+// call yet — the confirmation checklist's target_object_ids (e.g. "DOC_OA01_NOTICE_BODY") don't
+// appear anywhere in agent_specific_output, so resolving them to full content likely needs this
+// endpoint. Call it and log the raw response before trusting any shape here.
+export async function getWorkspaceObjectsRaw(workspaceId: string): Promise<unknown> {
+  return request<unknown>(`/v1/oa-workspaces/${workspaceId}/objects?status=proposed`);
 }
 
 export async function postDecision(workspaceId: string, decision: DecisionRequest): Promise<OaWorkspace> {
@@ -130,6 +141,8 @@ export function pollWorkspaceUntilWaiting(
         const ws = await getWorkspace(workspaceId);
         onTick?.(ws);
         if (ws.workspace_status === "waiting_for_user" || ws.workflow.stage_status === "failed") {
+          // workspace_status is the field actually confirmed to flip to "waiting_for_user" in
+          // practice; stage_status "failed" is kept as a belt-and-braces check.
           resolve(ws);
           return;
         }

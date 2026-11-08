@@ -1,13 +1,35 @@
-// Real api-gateway / workflow-service contract, confirmed by live testing against
-// https://api-gateway-4tsui5nmaa-uw.a.run.app (staging) with case 202311664703.X / CN117932112A.
-// This supersedes the earlier speculative types/agent1.ts, which was written before the backend
-// contract existed and only mirrored the Agent1 model-output JSON Schema in isolation.
+// Real api-gateway / workflow-service contract.
+// Verified against two real GET /v1/oa-workspaces/{id} responses:
+//   - 2026-11 session, case 202311594208.6 (monkey-head-fixture case)
+//   - 2026-11-08, case 202311664703.X / CN117932112A (video-query case) — this is the one every
+//     exact field name below is taken from; see the full captured JSON if something looks off.
+//
+// IMPORTANT correction from the first draft of this file: display_summary, user_confirmation,
+// segmentation and examination are NOT top-level fields on the workspace object. They live on
+// each entry of `stage_runs[]`, alongside `agent_specific_output`. Reading `workspace.display_summary`
+// directly returns undefined and was the cause of the blank-page/"undefined" routing bug on first
+// real-data test — use `getCurrentStageRun(workspace)` (in api/client.ts) instead.
 //
 // Keep this in lockstep with the real responses: when a field surprises you in a GET response,
 // add it here with a comment citing which call you saw it in, rather than guessing ahead of time.
 
 export type WorkspaceStatus = "in_progress" | "waiting_for_user";
-export type StageStatus = "pending" | "running" | "failed" | "succeeded";
+
+// Confirmed real values: "awaiting_confirmation" (after a stage completes and needs review),
+// "running" and "failed" (seen during real Agent 1 testing — Gemini billing errors surfaced this
+// way). "pending" is an educated guess for "queued, not started yet" — not seen for real yet.
+export type StageStatus = "pending" | "running" | "awaiting_confirmation" | "failed";
+
+// Confirmed real value: "parsing" (lowercase, snake_case — NOT "PARSING"). The rest are inferred
+// by the same naming convention from the backend README's agent list, but have not been observed
+// directly yet — confirm each one the first time a workspace actually reaches it.
+export type PipelineStage =
+  | "parsing" // confirmed
+  | "fact_verification" // inferred
+  | "strategy" // inferred
+  | "amendment" // inferred, not in README's agent list (no Agent 4 service exists yet — see note below)
+  | "three_step_test" // inferred, same caveat
+  | "compliance"; // inferred, same caveat
 
 // --- POST /v1/files ---------------------------------------------------------
 export interface CreateFileRequest {
@@ -19,13 +41,11 @@ export interface CreateFileRequest {
 export interface CreateFileResponse {
   file_id: string;
   status: "PENDING_UPLOAD" | string;
-  // Confirmed shape from a real POST /v1/files response (2026-11-08): the signed PUT URL and the
-  // headers that must be sent with it are nested under `upload`, not flat `upload_url`/`upload_headers`.
   upload: {
     url: string;
     method: "PUT" | string;
     headers: Record<string, string>;
-    expires_at: string; // ISO timestamp — the real signed URL TTL was 15 minutes (900s), not longer
+    expires_at: string; // ISO timestamp — the real signed URL TTL was 15 minutes (900s)
   };
 }
 
@@ -47,29 +67,45 @@ export interface CreateOaWorkspaceRequest {
 }
 
 // --- GET /v1/oa-workspaces/{id} ----------------------------------------------
-// This is the single most important response for Step 1–6: it drives the stepper,
-// the "waiting for user" gate, the confirmation checklist, and the display summary.
 export interface OaWorkspace {
   oa_workspace_id: string;
+  application_case_id: string;
   workspace_status: WorkspaceStatus;
-  // One-sentence, human-readable rollup of what the current stage found.
-  // Render this verbatim — do not re-derive your own summary text from the structured fields.
-  // Real example: "Split 4 file(s) into 7 document(s); found 10 original claim(s); read 77
-  // description paragraph(s); 3 cited document(s) (D1, D2, D3), 14 common knowledge assertion(s),
-  // 2 examination route(s) and 4 analysis unit(s). 1 issue(s) to review."
-  display_summary: string;
   workflow: {
-    current_stage: "PARSING" | "FACT_VERIFICATION" | "STRATEGY" | "AMENDMENT" | "THREE_STEP_TEST" | "COMPLIANCE";
+    current_stage: PipelineStage;
+    current_agent: string; // e.g. "agent_1"
     stage_status: StageStatus;
     // Pass this exact id back in POST .../decisions — it identifies *this* run, not the stage in general.
     current_run_id: string;
   };
+  // Every attempt of every stage, oldest first. The one matching workflow.current_run_id is "now".
+  stage_runs: StageRun[];
+  gate_decisions: unknown[];
+}
+
+export interface StageRun {
+  id: string;
+  stage: PipelineStage;
+  agent_id: string;
+  attempt: number;
+  status: StageStatus;
+  run_status: "completed" | "running" | "failed" | string;
+  // The agent's raw structured output — shape differs per stage/agent. For Agent 1 (parsing) this
+  // holds files/model/usage plus claims, sections, description, examination, segmentation.
+  agent_specific_output: Record<string, unknown>;
+  // The confirmation checklist for THIS run — render dynamically, item_type union is provisional.
   user_confirmation: {
+    required: boolean;
     confirmation_items: ConfirmationItem[];
   };
-  // Present only once a stage has actually failed (e.g. Gemini billing errors) — surface this to
-  // the attorney rather than just showing a generic spinner forever.
-  error?: { message: string; code?: string } | null;
+  // One-sentence human-readable rollup. Render verbatim — do not re-derive your own summary text.
+  // Real example: "Split 4 file(s) into 8 document(s); found 10 original claim(s); read 77
+  // description paragraph(s); 3 cited document(s) (D1, D2, D3), 14 common knowledge assertion(s),
+  // 2 examination route(s) and 4 analysis unit(s)."
+  display_summary: string;
+  error: { message: string; code?: string } | null;
+  requested_at: string;
+  completed_at: string | null;
 }
 
 export type ConfirmationItemType =
@@ -83,65 +119,80 @@ export type ConfirmationItemType =
   | "examination_routes"
   | "analysis_units"
   | "application_details";
-// Treat this union as provisional — it's inferred from one real case, not an official enum from
-// the backend. A new item_type the frontend doesn't recognize should render as a generic
-// "prompt + target_object_ids list" card rather than crash.
+// Treat this union as provisional. A new item_type the frontend doesn't recognize should render as
+// a generic "prompt + target_object_ids list" card rather than crash.
 
 export interface ConfirmationItem {
   prompt: string; // render verbatim, do not rewrite
   item_type: ConfirmationItemType | string;
-  target_object_ids: string[]; // look these up in GET .../objects to render the actual content
+  target_object_ids: string[];
+  // NOTE: in the real Agent 1 response, these target_object_ids (e.g. "DOC_OA01_NOTICE_BODY",
+  // "CLAIMSET_ORIGINAL", "ROUTE_OA01_01") do NOT appear as literal keys anywhere inside
+  // agent_specific_output — that payload's segmentation.documents / examination.routes entries
+  // have no stable id field at all, just title/file_label/page ranges. Resolving an id to its full
+  // content is still an open question — try GET /v1/oa-workspaces/{id}/objects next and confirm
+  // whether IT assigns these ids, before building the full click-to-highlight interaction.
 }
 
-// --- GET /v1/oa-workspaces/{id}/objects ---------------------------------------
-// The full parsed/analyzed content. Build an id -> object lookup map from this on load;
-// confirmation_items only carry pointers (target_object_ids), never inline content.
-export interface WorkspaceObjects {
-  segmentation: {
-    application: {
-      application_number_display: string;
-      invention_title: string;
-      jurisdiction: string;
-    };
-    // Non-blocking data-quality findings surfaced by Agent 1 (e.g. table vs. body-text conflicts).
-    // These must NOT block "Confirm & Continue" — only `blocking: true` issues do.
-    problems: SegmentationProblem[];
+// --- Parsing-agent output shapes actually seen inside stage_runs[].agent_specific_output ---------
+// These are NOT guesses — copied from a real completed Agent 1 run, case 202311664703.X.
+export interface ParsingSegmentation {
+  problems: SegmentationProblem[]; // empty in the one real run seen so far — shape of a non-empty
+  // entry is unconfirmed; an earlier session reportedly saw {page, message, blocking, problem_type}
+  // on a different case, but that was not re-verified against this repo version. Confirm for real
+  // before building the Issue-display UI (see Step1 requirements doc section 5).
+  documents: Array<{
+    title: string;
+    start_page: number;
+    end_page: number;
+    file_label: string;
+    document_type: "office_action" | "evidence" | "claims" | "description" | "drawings" | string;
+    reference_number: number | null;
+    boundary_confidence: "high" | "medium" | "low" | string;
+    document_identifier: string | null;
+  }>;
+  application: {
+    jurisdiction: string;
+    invention_title: string;
+    publication_number: string;
+    application_number_display: string;
+    application_number_normalized: string;
   };
-  examination: {
-    routes: ExaminationRoute[];
+  office_action: {
+    oa_round: number;
+    examined_version: string;
+    legal_basis_findings: Array<{
+      legal_issue: "novelty" | "inventive_step" | string;
+      claim_numbers: number[];
+      verbatim_text: string;
+      location: { file_label: string; page_start: number; page_end: number; quoted_text: string };
+    }>;
+    examined_text_statement: string;
   };
-  // claims, evidence, common_knowledge_assertions, analysis_units, source_anchors, etc. — extend
-  // this as each downstream screen (Step 2+) needs more of the real object graph.
+}
+
+export interface SegmentationProblem {
+  // Unconfirmed shape for a non-empty entry — see ParsingSegmentation.problems comment above.
   [key: string]: unknown;
 }
 
-export type ProblemType = "form_text_conflict" | string;
-
-export interface SegmentationProblem {
-  page: number;
-  // Written in an engineering tone today — do not show verbatim to end users without either (a) a
-  // problem_type -> plain-language template, or (b) asking backend to soften the model prompt.
-  message: string;
-  blocking: boolean;
-  problem_type: ProblemType;
-}
-
 export interface ExaminationRoute {
-  route_id: string;
   route_order: number;
   route_summary: string;
-  base_evidence_label: string; // e.g. "D1"
+  location: { file_label: string; page_start: number; page_end: number; quoted_text: string };
   claim_assessments: ClaimAssessment[];
 }
 
 export interface ClaimAssessment {
-  claim_id: string;
   claim_number: number;
+  legal_issues: Array<"novelty" | "inventive_step" | string>;
+  other_evidence_labels: string[];
+  common_knowledge_assertion_numbers: number[];
   // true  -> examiner gave this claim its own distinguishing-feature + technical-problem reasoning;
   //          render as a full card.
-  // false -> examiner just wrote "same reasoning as claim N"; render as a lightweight reference row.
+  // false -> examiner just restates/reuses another claim's conclusion; render as a lightweight row.
   states_differences_and_problem: boolean;
-  references_claim_number?: number; // set when states_differences_and_problem is false
+  location: { file_label: string; page_start: number; page_end: number; quoted_text: string };
 }
 
 // --- POST /v1/oa-workspaces/{id}/decisions -------------------------------------
