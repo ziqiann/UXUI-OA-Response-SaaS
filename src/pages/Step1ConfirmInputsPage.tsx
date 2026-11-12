@@ -132,7 +132,7 @@ export function Step1ConfirmInputsPage() {
         <section style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 20 }}>
           <h3>Prosecution stage</h3>
           <label style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase" }}>Stage</label>
-          <div style={{ padding: "6px 10px", background: "var(--surface-soft)", borderRadius: 6, display: "inline-block", marginBottom: 16 }}>
+          <div style={{ padding: "6px 10px", background: "var(--rule2)", borderRadius: 6, display: "inline-block", marginBottom: 16 }}>
             OA{String(oaRound).padStart(1, "0")}
           </div>
           <label style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", display: "block" }}>Legal basis</label>
@@ -144,7 +144,7 @@ export function Step1ConfirmInputsPage() {
               : "Not yet determined"}
           </div>
           <label style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", display: "block" }}>Prior response summary</label>
-          <div style={{ padding: "10px 12px", background: "var(--surface-soft)", borderRadius: 6, color: "var(--faint)" }}>
+          <div style={{ padding: "10px 12px", background: "var(--rule2)", borderRadius: 6, color: "var(--faint)" }}>
             — No prior response
           </div>
         </section>
@@ -171,7 +171,7 @@ export function Step1ConfirmInputsPage() {
                     width: "100%",
                     textAlign: "left",
                     padding: 12,
-                    background: selected ? "var(--accent-soft)" : "transparent",
+                    background: selected ? "var(--blue-soft)" : "transparent",
                     border: "none",
                     cursor: "pointer",
                     fontWeight: 600,
@@ -234,7 +234,7 @@ export function Step1ConfirmInputsPage() {
                       padding: "6px 12px",
                       borderRadius: 999,
                       border: "1px solid var(--rule)",
-                      background: i === activeUnitIndex && activeCategory === "unit" ? "var(--accent)" : "transparent",
+                      background: i === activeUnitIndex && activeCategory === "unit" ? "var(--blue)" : "transparent",
                       color: i === activeUnitIndex && activeCategory === "unit" ? "white" : "inherit",
                       cursor: "pointer",
                     }}
@@ -250,7 +250,7 @@ export function Step1ConfirmInputsPage() {
                       padding: "6px 12px",
                       borderRadius: 999,
                       border: "1px solid var(--rule)",
-                      background: activeCategory === tab.key ? "var(--accent)" : "transparent",
+                      background: activeCategory === tab.key ? "var(--blue)" : "transparent",
                       color: activeCategory === tab.key ? "white" : "inherit",
                       cursor: "pointer",
                     }}

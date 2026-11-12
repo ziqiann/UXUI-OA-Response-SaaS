@@ -15,15 +15,24 @@ export const PIPELINE_STEPS = [
 export type PipelineStepKey = (typeof PIPELINE_STEPS)[number]["key"];
 
 interface StepStepperProps {
-  currentStep: PipelineStepKey;
+  // "upload" is the pre-pipeline Upload Files screen (before Agent 1 has run) — it has no number of its
+  // own in PIPELINE_STEPS, so render it as a leading unnumbered item with all 6 pipeline steps upcoming.
+  currentStep: PipelineStepKey | "upload";
   // Steps earlier than currentStep in PIPELINE_STEPS render as "completed"; later ones as "upcoming".
 }
 
 export function StepStepper({ currentStep }: StepStepperProps) {
-  const currentIndex = PIPELINE_STEPS.findIndex((s) => s.key === currentStep);
+  const currentIndex = currentStep === "upload" ? -1 : PIPELINE_STEPS.findIndex((s) => s.key === currentStep);
 
   return (
     <nav className="step-stepper" aria-label="ClaimShield pipeline progress">
+      {currentStep === "upload" && (
+        <div className="step-stepper__item" data-state="active">
+          <span className="step-stepper__circle step-stepper__circle--dot" />
+          <span className="step-stepper__label">Upload Files</span>
+          <span className="step-stepper__line" />
+        </div>
+      )}
       {PIPELINE_STEPS.map((step, i) => {
         const state = i < currentIndex ? "completed" : i === currentIndex ? "active" : "upcoming";
         return (
