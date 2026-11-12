@@ -49,9 +49,20 @@ export function Step1ConfirmInputsPage() {
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
   const [activeCategory, setActiveCategory] = useState<string>("unit");
 
+  // IMPORTANT: every hook in this component must run on every render, regardless of whether workspace/
+  // stageRun are loaded yet — calling a hook only after an early "if (!x) return ..." (as a previous version
+  // of this file did) breaks React's Rules of Hooks and crashes to a blank page the moment data finishes
+  // loading. All data-dependent work below happens in plain variables computed after the hooks, not in
+  // another hook.
   useEffect(() => {
     if (!workspaceId) return;
-    getWorkspace(workspaceId).then(setWorkspace);
+    getWorkspace(workspaceId).then((ws) => {
+      // One-time console dump so the first real render tells us immediately whether claims/evidence/sections
+      // match what we guessed from the schemas (see the file header comment).
+      const run = getCurrentStageRun(ws);
+      console.log("[Step1] raw agent_specific_output:", run?.agent_specific_output);
+      setWorkspace(ws);
+    });
   }, [workspaceId]);
 
   if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
@@ -67,13 +78,6 @@ export function Step1ConfirmInputsPage() {
   const sectionsByUnit = stageRun.agent_specific_output.sections as SectionsByUnit | undefined;
   const blockingProblems = (segmentation?.problems ?? []).filter((p) => (p as { blocking?: boolean }).blocking === true);
   const canContinue = blockingProblems.length === 0;
-
-  // One-time console dump so the first real render tells us immediately whether claims/evidence/sections match
-  // what we guessed from the schemas above.
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  useEffect(() => {
-    console.log("[Step1] raw agent_specific_output:", stageRun.agent_specific_output);
-  }, [stageRun.id]);
 
   const claims = parsingClaims?.claims ?? [];
   const evidence = examination?.evidence ?? [];
