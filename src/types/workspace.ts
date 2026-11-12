@@ -176,12 +176,93 @@ export interface SegmentationProblem {
   [key: string]: unknown;
 }
 
+// --- Confirmed from the backend repo's examination.schema.json / claims.schema.json / sections.schema.json ---
+// (parsing-agent/src/main/resources/agent/*.schema.json). These are the model's exact output contracts for
+// Agent 1's agent_specific_output — not guesses, but they have NOT yet been seen in a real HTTP response, so
+// double check field names against the console the first time each one actually renders.
+
 export interface ExaminationRoute {
   route_order: number;
+  // The examiner's label for this route's base/main reference, e.g. "D1". Null if unconfirmed.
+  // (examination.schema.json $defs.route.base_evidence_label — confirmed in the schema, not yet seen live.)
+  base_evidence_label: string | null;
   route_summary: string;
   location: { file_label: string; page_start: number; page_end: number; quoted_text: string };
   claim_assessments: ClaimAssessment[];
 }
+
+export interface ParsingEvidence {
+  examiner_label: string | null; // "D1", 对比文件1, ... as the OA writes it
+  reference_number: number | null; // 1 for D1
+  evidence_type: "patent" | "non_patent" | "unknown";
+  common_knowledge_support: boolean;
+  title: string | null;
+  document_identifier: string | null;
+  publication_date: string | null;
+  authors_or_owner: string[];
+  source_name: string | null;
+  citation: { file_label: string; page_start: number; page_end: number; quoted_text: string };
+}
+
+export interface ParsingCommonKnowledgeAssertion {
+  assertion_number: number;
+  route_order: number;
+  claim_numbers: number[];
+  verbatim_text: string;
+  supporting_evidence_labels: string[];
+  location: { file_label: string; page_start: number; page_end: number; quoted_text: string };
+}
+
+// agent_specific_output.examination — confirmed fields: routes (above), problems (in ParsingSegmentation-style).
+// evidence / common_knowledge_assertions / independent_claims are confirmed in examination.schema.json but their
+// presence directly on agent_specific_output.examination (vs. nested elsewhere) is inferred from the schema
+// structure — log the raw object once to double check before relying on this for the cited-references UI.
+export interface ParsingExamination {
+  evidence: ParsingEvidence[];
+  common_knowledge_assertions: ParsingCommonKnowledgeAssertion[];
+  routes: ExaminationRoute[];
+}
+
+// agent_specific_output.claims — the application's claims as filed (claims.schema.json). Confirmed to exist as
+// a sibling of segmentation/examination on agent_specific_output (per the original Step1 requirements doc),
+// but the exact key name ("claims" vs nested) has not been double-checked against a real response — verify
+// in the console before shipping.
+export interface ParsingClaim {
+  claim_number: number;
+  claim_type: "independent" | "dependent";
+  subject_matter_type: string;
+  depends_on_claim_numbers: number[];
+  corresponds_to_claim_number: number | null;
+  claim_text: string;
+  file_label: string;
+  page_start: number;
+  page_end: number;
+}
+
+export interface ParsingClaims {
+  claims: ParsingClaim[];
+}
+
+// agent_specific_output.sections — keyed by analysis_unit_id (e.g. "AU_OA01_ROUTE01_CLAIM01": round, 2-digit
+// route order, 2-digit claim number — this exact ID format is confirmed from ObjectBuilder.java's
+// buildAnalysisUnits(), NOT yet confirmed as the literal key used in agent_specific_output.sections itself).
+// Each value is one analysis unit's 5 categories of office-action excerpts (sections.schema.json).
+export interface SectionExcerpt {
+  claim_numbers: number[];
+  verbatim_text: string;
+  page_start: number;
+  page_end: number;
+}
+
+export interface AnalysisUnitSections {
+  base_reference_factual_findings: SectionExcerpt[];
+  differences_and_issues: SectionExcerpt[];
+  other_prior_art: SectionExcerpt[];
+  other_claims: SectionExcerpt[];
+  other: SectionExcerpt[];
+}
+
+export type SectionsByUnit = Record<string, AnalysisUnitSections>;
 
 export interface ClaimAssessment {
   claim_number: number;

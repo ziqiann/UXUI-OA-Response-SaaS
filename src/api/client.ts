@@ -120,6 +120,17 @@ export async function getWorkspaceObjectsRaw(workspaceId: string): Promise<unkno
   return request<unknown>(`/v1/oa-workspaces/${workspaceId}/objects?status=proposed`);
 }
 
+// Builds the analysis-unit id the backend assigns, per ObjectBuilder.java's buildAnalysisUnits():
+// "AU_{round}_ROUTE{2-digit route order}_CLAIM{2-digit claim number}", e.g. "AU_OA01_ROUTE01_CLAIM01".
+// Confirmed from the backend source, NOT yet confirmed as the literal key inside
+// agent_specific_output.sections — log sections once for real and compare before trusting this.
+export function analysisUnitId(oaRound: number, routeOrder: number, claimNumber: number): string {
+  return `AU_OA%02d_ROUTE%02d_CLAIM%02d`
+    .replace("%02d", String(oaRound).padStart(2, "0"))
+    .replace("%02d", String(routeOrder).padStart(2, "0"))
+    .replace("%02d", String(claimNumber).padStart(2, "0"));
+}
+
 export async function postDecision(workspaceId: string, decision: DecisionRequest): Promise<OaWorkspace> {
   return request<OaWorkspace>(`/v1/oa-workspaces/${workspaceId}/decisions`, {
     method: "POST",
