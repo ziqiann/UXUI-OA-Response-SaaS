@@ -65,3 +65,52 @@
   color: var(--faint);
   background: var(--surface);
 }
+
+/* Compact variant — added 2026-12-01 while restyling Steps 3-6: inline per-row/per-card actions
+   ("Confirm this section", "Download", a strategy's view toggle) read as too heavy at the standard
+   40px-tall .btn size once several sit next to each other. Same color rules as .btn-primary/.btn-secondary,
+   just smaller padding/type. */
+.btn-sm {
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: 6px;
+  gap: 4px;
+}
+
+/* Segmented control — added 2026-12-01: replaces the hand-rolled "two buttons, manually recolored" pattern
+   used for Step4's marked/clean view toggle and Step6's summary-mode toggle. One bordered track, the active
+   segment filled solid, so it reads as "one control with two states" instead of two independent buttons
+   that happen to be near each other — closer to how segmented controls are usually drawn, and it's the same
+   underline/selected-state idea the Clearbill reference uses for its tab navigation. */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface);
+}
+
+.segmented__option {
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.segmented__option:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.segmented__option[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(15, 22, 35, 0.12);
+}

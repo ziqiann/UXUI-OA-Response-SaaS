@@ -29,11 +29,11 @@
 // page just shows all three PDF downloads side by side rather than pretending to bundle them.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import "./Step6ComplianceCheckPage.css";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
 import { CheckCircleIcon, CancelIcon, WarningIcon, DownloadIcon, DescriptionIcon } from "../components/Icons";
+import { Pill } from "../components/Pill";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -352,19 +352,13 @@ export function Step6ComplianceCheckPage() {
 
       <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 700,
-              color: passingCount === checks.length ? "var(--green)" : "var(--amber)",
-              background: passingCount === checks.length ? "var(--green-soft)" : "var(--amber-soft)",
-              borderRadius: 999,
-              padding: "3px 11px",
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+            <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
+            <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Article 33 / 26.4 / argument-chain</span>
+          </div>
+          <Pill tone={passingCount === checks.length ? "green" : "amber"} dot>
             {passingCount} / {checks.length} passing
-          </span>
+          </Pill>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {checks.map(({ key, ...c }) => (
@@ -374,7 +368,12 @@ export function Step6ComplianceCheckPage() {
       </section>
 
       <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
-        <h3 style={{ fontSize: 14, margin: "0 0 4px" }}>Supplementary content</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+          <h3 style={{ fontSize: 14, margin: 0 }}>Supplementary content</h3>
+          <Pill tone={allSectionsConfirmed ? "green" : "muted"} dot>
+            {Object.values(confirmedSections).filter(Boolean).length} / 3 confirmed
+          </Pill>
+        </div>
         <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 14px" }}>
           Generated from the confirmed claims and arguments. Edit any of the three sections below, then confirm
           each one.
@@ -405,32 +404,20 @@ export function Step6ComplianceCheckPage() {
               <p style={{ fontSize: 12.5, color: "var(--faint)", margin: 0 }}>No other claims to argue in this round.</p>
             ) : (
               <>
-                <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                {/* Segmented control (buttons.css) in place of two independently-recolored buttons — see
+                    that file's header comment. aria-pressed still carries the forms guide's non-color cue. */}
+                <div className="segmented" style={{ marginBottom: 10 }}>
                   {(["standard_summary", "selected_detailed"] as const).map((mode) => {
                     const selected = doc.other_claims_reasoning.mode === mode;
                     return (
                       <button
                         key={mode}
                         type="button"
+                        className="segmented__option"
                         onClick={() => !readonly && setOtherClaimsMode(mode)}
                         disabled={readonly}
-                        // aria-pressed (forms guide: "use non-color visual cues... don't rely on color
-                        // alone") — the checkmark below is the same non-color cue sighted users get.
                         aria-pressed={selected}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 5,
-                          padding: "6px 12px",
-                          fontSize: 12,
-                          borderRadius: 6,
-                          border: "1px solid var(--rule)",
-                          background: selected ? "var(--blue)" : "var(--card)",
-                          color: selected ? "#fff" : "var(--ink)",
-                          fontWeight: 600,
-                        }}
                       >
-                        {selected && <CheckCircleIcon size={13} />}
                         {mode === "standard_summary" ? "Standard summary" : "Selected claims, detailed"}
                       </button>
                     );
@@ -515,19 +502,29 @@ export function Step6ComplianceCheckPage() {
       </section>
 
       {claimSet && (
-        <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
-          <summary style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Final claims being submitted</summary>
-          <pre style={{ fontSize: 13, lineHeight: 2, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "12px 0 0" }}>
-            {claimSet.clean_claims_text}
-          </pre>
+        <details className="ui-details">
+          <summary>
+            <span className="ui-details__title-text" style={{ flex: 1 }}>
+              Final claims being submitted
+            </span>
+            <span className="ui-details__chevron" aria-hidden="true" />
+          </summary>
+          <div className="ui-details__body">
+            <pre style={{ fontSize: 13, lineHeight: 2, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
+              {claimSet.clean_claims_text}
+            </pre>
+          </div>
         </details>
       )}
 
-      <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
-        <summary id={oaSummaryTitleId} style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-          OA summary (carried forward to the next round)
+      <details className="ui-details">
+        <summary>
+          <span id={oaSummaryTitleId} className="ui-details__title-text" style={{ flex: 1 }}>
+            OA summary (carried forward to the next round)
+          </span>
+          <span className="ui-details__chevron" aria-hidden="true" />
         </summary>
-        <div style={{ marginTop: 12 }}>
+        <div className="ui-details__body">
           <ScrollableTextarea
             value={summary.summary_text}
             onChange={(t) => setSummary((prev) => (prev ? { ...prev, summary_text: t } : prev))}
@@ -583,22 +580,22 @@ function ChecklistRow({
   // — the attorney can still collapse a failing check or reopen a passed one same as before.
   return (
     <details
-      className="step6-check"
+      className="ui-details"
       open={status !== "passed"}
-      style={{ ["--check-border" as string]: STATUS_COLOR[status], ["--check-bg" as string]: STATUS_BG[status] }}
+      style={{ ["--acc-border" as string]: STATUS_COLOR[status], ["--acc-bg" as string]: STATUS_BG[status] }}
     >
       <summary>
         <Icon size={18} color={STATUS_COLOR[status]} />
-        <div className="step6-check__title">
-          <div className="step6-check__title-text">{title}</div>
-          <div className="step6-check__subtitle">{subtitle}</div>
+        <div className="ui-details__title">
+          <div className="ui-details__title-text">{title}</div>
+          <div className="ui-details__subtitle">{subtitle}</div>
         </div>
-        <span className="step6-check__badge" style={{ color: STATUS_COLOR[status] }}>
+        <span className="ui-details__badge" style={{ color: STATUS_COLOR[status] }}>
           {STATUS_LABEL[status]}
         </span>
-        <span className="step6-check__chevron" aria-hidden="true" />
+        <span className="ui-details__chevron" aria-hidden="true" />
       </summary>
-      <div className="step6-check__body">
+      <div className="ui-details__body">
         <p style={{ fontSize: 12.5, color: "var(--ink2)", margin: 0 }}>{detail}</p>
         {bullets && bullets.length > 0 && (
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ink2)" }}>
@@ -618,7 +615,7 @@ function ChecklistRow({
         )}
         {action && <p style={{ fontSize: 12.5, color: STATUS_COLOR[status], margin: 0, fontWeight: 600 }}>{action}</p>}
         {status !== "passed" && (
-          <button onClick={onOpenFixStep} style={{ alignSelf: "flex-start", padding: "6px 14px", fontSize: 12 }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenFixStep} style={{ alignSelf: "flex-start" }}>
             Open fix step
           </button>
         )}
@@ -659,19 +656,11 @@ function SupplementarySection({
       {!readonly && (
         <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10 }}>
           <button
+            type="button"
+            className={confirmed ? "btn btn-sm" : "btn btn-secondary btn-sm"}
             onClick={onConfirm}
             disabled={confirmed}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "6px 14px",
-              fontSize: 12,
-              fontWeight: 600,
-              border: `1px solid ${confirmed ? "var(--green)" : "var(--rule)"}`,
-              background: confirmed ? "var(--green-soft)" : "var(--card)",
-              color: confirmed ? "var(--green)" : "inherit",
-            }}
+            style={confirmed ? { background: "var(--green-soft)", borderColor: "var(--green)", color: "var(--green)" } : undefined}
           >
             {confirmed && <CheckCircleIcon size={13} />} {confirmed ? "Confirmed" : "Confirm this section"}
           </button>

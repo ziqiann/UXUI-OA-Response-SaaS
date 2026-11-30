@@ -26,6 +26,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
+import { Pill } from "../components/Pill";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -381,14 +382,12 @@ export function Step3StrategyPage() {
                     borderRadius: 8,
                     padding: "10px 12px",
                     cursor: readonly ? "default" : "pointer",
-                    background: checked ? "var(--blue-soft)" : "#fff",
+                    background: checked ? "var(--blue-soft)" : "var(--card)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ fontSize: 14, fontWeight: 600 }}>权利要求{item.claim_no}</span>
-                    <span style={{ fontSize: 13, color: checked ? "var(--blue)" : "var(--faint)" }}>
-                      {checked ? "✓" : "—"}
-                    </span>
+                    {checked ? <Pill tone="blue">✓ Selected</Pill> : <span style={{ fontSize: 13, color: "var(--faint)" }}>—</span>}
                   </div>
                   <div
                     style={{
@@ -454,7 +453,7 @@ export function Step3StrategyPage() {
                     borderRadius: 8,
                     padding: "10px 12px",
                     cursor: readonly ? "default" : "pointer",
-                    background: checked ? "var(--blue-soft)" : "#fff",
+                    background: checked ? "var(--blue-soft)" : "var(--card)",
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
@@ -462,20 +461,7 @@ export function Step3StrategyPage() {
                     <span style={{ fontFamily: "var(--mono)", fontSize: 12, fontWeight: 700, color: "var(--blue)" }}>
                       说明书【{item.paragraph_number}】段
                     </span>
-                    {!item.checked_against_references && (
-                      <span
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          color: "var(--amber)",
-                          background: "var(--amber-soft)",
-                          borderRadius: 10,
-                          padding: "2px 9px",
-                        }}
-                      >
-                        Not checked against cited documents
-                      </span>
-                    )}
+                    {!item.checked_against_references && <Pill tone="amber">Not checked against cited documents</Pill>}
                     <span style={{ marginLeft: "auto", fontFamily: "var(--mono)", fontSize: 10, color: "var(--faint)" }}>
                       🔒 verbatim
                     </span>
@@ -558,16 +544,18 @@ export function Step3StrategyPage() {
       </section>
 
       {parsingClaims.length > 0 && (
-        <div>
-          <span
-            onClick={() => setNumberPreviewOpen((v) => !v)}
-            style={{ fontSize: 12.5, color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }}
-          >
-            {numberPreviewOpen ? "Hide claim renumbering preview" : "Show claim renumbering preview"}
-          </span>
-          {numberPreviewOpen && (
-            <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-              <div style={{ border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+        // Native <details> accordion (accordion.css) in place of a styled <span onClick> toggle — gives this
+        // disclosure real keyboard/find-in-page support, same as Step6's checklist rows.
+        <details className="ui-details" open={numberPreviewOpen} onToggle={(e) => setNumberPreviewOpen(e.currentTarget.open)}>
+          <summary>
+            <span className="ui-details__title-text" style={{ flex: 1 }}>
+              Claim renumbering preview
+            </span>
+            <span className="ui-details__chevron" aria-hidden="true" />
+          </summary>
+          <div className="ui-details__body">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+              <div style={{ border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "var(--card)" }}>
                 <div
                   style={{
                     padding: "9px 14px",
@@ -597,7 +585,7 @@ export function Step3StrategyPage() {
                   </div>
                 ))}
               </div>
-              <div style={{ border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+              <div style={{ border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "var(--card)" }}>
                 <div
                   style={{
                     padding: "9px 14px",
@@ -628,8 +616,8 @@ export function Step3StrategyPage() {
                 ))}
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        </details>
       )}
 
       {/* Was set on a failed confirm but never rendered anywhere on this page — fixed alongside the
@@ -680,6 +668,9 @@ function StrategyCard({
   onSelect: () => void;
 }) {
   const hasRouteScores = entry.route_scores.length > 0;
+  const isBlue = color === "var(--blue)";
+  const softBg = isBlue ? "var(--blue-soft)" : "var(--amber-soft)";
+  const ring = isBlue ? "var(--blue-ring)" : "var(--amber-ring)";
   return (
     <div
       onClick={onSelect}
@@ -688,29 +679,18 @@ function StrategyCard({
         borderRadius: 12,
         padding: "16px 18px",
         cursor: readonly ? "default" : "pointer",
-        background: "#fff",
+        background: selected ? softBg : "var(--card)",
+        boxShadow: selected ? `0 0 0 3px ${ring}` : "none",
         display: "flex",
         flexDirection: "column",
+        transition: "background-color 0.15s, box-shadow 0.15s",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.05em" }}>
           {entry.strategy_id.replace("STRATEGY_", "STRATEGY ")}
         </span>
-        {entry.is_recommended && (
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              color: "var(--amber)",
-              background: "var(--amber-soft)",
-              borderRadius: 999,
-              padding: "3px 10px",
-            }}
-          >
-            ◆ AI recommended
-          </span>
-        )}
+        {entry.is_recommended && <Pill tone="amber">◆ AI recommended</Pill>}
       </div>
       <div style={{ fontWeight: 700, fontSize: 16, margin: "8px 0 12px 0" }}>{entry.strategy_name}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>

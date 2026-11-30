@@ -29,6 +29,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
+import { Pill, type PillTone } from "../components/Pill";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -38,8 +39,10 @@ import {
 import { getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObjects, postDecision } from "../api/client";
 import type { ArgumentUnitBody, EvidenceBody, IssueBody, OaWorkspace } from "../types/workspace";
 
-const SOURCE_COLOR: Record<"green" | "blue", string> = { green: "#15803d", blue: "var(--blue)" };
-const SOURCE_BG: Record<"green" | "blue", string> = { green: "#eafaf0", blue: "var(--blue-soft)" };
+// Was raw hex (#15803d/#eafaf0 for "green") — those don't adapt under dark mode like every other color
+// token in the app. Now reuses the same --green/--green-soft pair tokens.css already carries dark variants
+// for.
+const SOURCE_TONE: Record<"green" | "blue", PillTone> = { green: "green", blue: "blue" };
 
 export function Step5ArgumentPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
@@ -301,22 +304,18 @@ function ArgumentUnitCard({
   }
 
   return (
-    <section style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 20, background: "#fff" }}>
+    <section style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 20, background: "var(--card)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
         <h3 style={{ fontSize: 15, margin: 0 }}>
           权利要求{unit.target_claim_number} vs {evidenceLabel(unit.base_evidence_id)}
           {unit.other_evidence_ids.length > 0 && ` (+ ${unit.other_evidence_ids.map(evidenceLabel).join(", ")})`}
         </h3>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {edited && (
-            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--blue)", background: "var(--blue-soft)", borderRadius: 999, padding: "2px 9px" }}>
-              Edited
-            </span>
-          )}
+          {edited && <Pill tone="blue">Edited</Pill>}
           {!r.agent_5_1.audit_result.is_passed && (
-            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--amber)", background: "var(--amber-soft)", borderRadius: 999, padding: "2px 9px" }}>
+            <Pill tone="amber" dot>
               {r.agent_5_1.audit_result.audit_alerts.length} alert(s)
-            </span>
+            </Pill>
           )}
         </div>
       </div>
@@ -348,18 +347,9 @@ function ArgumentUnitCard({
           <label style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4 }}>
             5.2 · Overall position
           </label>
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              padding: "1px 8px",
-              borderRadius: 999,
-              background: r.agent_5_2.overall_evaluation_mode === "rebut_examiner_issue" ? "var(--blue-soft)" : "var(--amber-soft)",
-              color: r.agent_5_2.overall_evaluation_mode === "rebut_examiner_issue" ? "var(--blue)" : "var(--amber)",
-            }}
-          >
+          <Pill tone={r.agent_5_2.overall_evaluation_mode === "rebut_examiner_issue" ? "blue" : "amber"}>
             {r.agent_5_2.overall_evaluation_mode === "rebut_examiner_issue" ? "Rebut the examiner" : "Adopt the examiner's issue"}
-          </span>
+          </Pill>
         </div>
         <textarea
           value={r.agent_5_2.overall_rebuttal_or_adopt_statement}
@@ -374,14 +364,12 @@ function ArgumentUnitCard({
         {r.agent_5_1.distinguishing_features.map((feature) => {
           const problem = r.agent_5_2.technical_problems_table.find((p) => p.feature_id === feature.feature_id);
           const rebuttal = r.agent_5_3.rebuttals.find((p) => p.feature_id === feature.feature_id);
-          const color = SOURCE_COLOR[feature.source_color];
-          const bg = SOURCE_BG[feature.source_color];
           return (
             <div key={feature.feature_id} style={{ border: "1px solid var(--rule2)", borderRadius: 8, padding: 14, background: "var(--surface)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color, background: bg, borderRadius: 999, padding: "2px 10px" }}>
+                <Pill tone={SOURCE_TONE[feature.source_color]}>
                   Feature {feature.feature_id} · {feature.source_category === "examiner_retained" ? "From examiner" : "Newly found"}
-                </span>
+                </Pill>
               </div>
               <textarea
                 value={feature.feature_text}
@@ -433,7 +421,7 @@ function ArgumentUnitCard({
                 <div style={{ marginTop: 10, borderTop: "1px solid var(--rule2)", paddingTop: 10 }}>
                   <label style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase" }}>Non-obviousness rebuttal</label>
                   {rebuttal.evidence_rebuttals.map((e, i) => (
-                    <div key={e.evidence_id + i} style={{ marginTop: 6, background: "#fff", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px" }}>
+                    <div key={e.evidence_id + i} style={{ marginTop: 6, background: "var(--card)", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px" }}>
                       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
                         <span style={{ fontFamily: "var(--mono)", fontWeight: 700, fontSize: 12, color: "var(--blue)" }}>
                           {evidenceLabel(e.evidence_id)}
@@ -442,9 +430,9 @@ function ArgumentUnitCard({
                           <span style={{ fontSize: 10.5, color: "var(--muted)" }}>(not explicitly cited in the OA)</span>
                         )}
                         {e.deployed_weapons.map((w) => (
-                          <span key={w} style={{ fontSize: 10, color: "var(--purple)", background: "var(--purple-soft)", borderRadius: 4, padding: "1px 6px" }}>
+                          <Pill key={w} tone="purple">
                             {w.replace(/_/g, " ")}
-                          </span>
+                          </Pill>
                         ))}
                       </div>
                       <textarea

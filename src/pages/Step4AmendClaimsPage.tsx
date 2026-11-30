@@ -25,6 +25,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
+import { Pill, type PillTone } from "../components/Pill";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -41,11 +42,11 @@ const CHANGE_LABEL: Record<ClaimAmendmentChange, string> = {
   renumbered: "Renumbered only",
 };
 
-const CHANGE_COLOR: Record<ClaimAmendmentChange, string> = {
-  unchanged: "var(--muted)",
-  amended: "var(--blue)",
-  amended_to_correspond: "var(--purple)",
-  renumbered: "var(--amber)",
+const CHANGE_TONE: Record<ClaimAmendmentChange, PillTone> = {
+  unchanged: "muted",
+  amended: "blue",
+  amended_to_correspond: "purple",
+  renumbered: "amber",
 };
 
 export function Step4AmendClaimsPage() {
@@ -187,37 +188,15 @@ export function Step4AmendClaimsPage() {
       )}
 
       <div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-          <button
-            onClick={() => setView("marked")}
-            style={{
-              padding: "7px 14px",
-              fontSize: 12.5,
-              borderRadius: 6,
-              border: "1px solid var(--rule)",
-              background: view === "marked" ? "var(--blue)" : "#fff",
-              color: view === "marked" ? "#fff" : "var(--ink)",
-              fontWeight: 600,
-            }}
-          >
+        <div className="segmented" style={{ marginBottom: 10, width: "fit-content" }}>
+          <button type="button" className="segmented__option" aria-pressed={view === "marked"} onClick={() => setView("marked")}>
             修改对照页 · Marked-up
           </button>
-          <button
-            onClick={() => setView("clean")}
-            style={{
-              padding: "7px 14px",
-              fontSize: 12.5,
-              borderRadius: 6,
-              border: "1px solid var(--rule)",
-              background: view === "clean" ? "var(--blue)" : "#fff",
-              color: view === "clean" ? "#fff" : "var(--ink)",
-              fontWeight: 600,
-            }}
-          >
+          <button type="button" className="segmented__option" aria-pressed={view === "clean"} onClick={() => setView("clean")}>
             修改替换页 · Clean
           </button>
         </div>
-        <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
           {view === "marked" ? (
             // marked_claims_html is server-built from the confirmed claim objects (red strikethrough
             // deletions, blue underline additions) — not raw model text, but still backend-authored markup.
@@ -237,15 +216,15 @@ export function Step4AmendClaimsPage() {
         ))}
       </div>
 
-      <div>
-        <span
-          onClick={() => setMappingOpen((v) => !v)}
-          style={{ fontSize: 12.5, color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }}
-        >
-          {mappingOpen ? "Hide original-claim mapping" : "Show what became of every original claim"}
-        </span>
-        {mappingOpen && (
-          <div style={{ marginTop: 10, border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+      <details className="ui-details" open={mappingOpen} onToggle={(e) => setMappingOpen(e.currentTarget.open)}>
+        <summary>
+          <span className="ui-details__title-text" style={{ flex: 1 }}>
+            What became of every original claim
+          </span>
+          <span className="ui-details__chevron" aria-hidden="true" />
+        </summary>
+        <div className="ui-details__body">
+          <div style={{ border: "1px solid var(--rule2)", borderRadius: 10, overflow: "hidden", background: "var(--card)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
               <thead>
                 <tr style={{ textAlign: "left", background: "var(--surface)", borderBottom: "1px solid var(--rule)" }}>
@@ -269,8 +248,8 @@ export function Step4AmendClaimsPage() {
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      </details>
 
       {confirmError && <p style={{ color: "var(--red)", fontSize: 13 }}>{confirmError}</p>}
 
@@ -307,31 +286,13 @@ function ClaimCard({
   readonly: boolean;
   onChangeText: (text: string) => void;
 }) {
-  const color = CHANGE_COLOR[claim.amendment.change];
   return (
-    <div style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 16, background: "#fff" }}>
+    <div style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 16, background: "var(--card)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
         <span style={{ fontSize: 14, fontWeight: 700 }}>权利要求{claim.claim_number}</span>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {edited && (
-            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--blue)", background: "var(--blue-soft)", borderRadius: 999, padding: "2px 9px" }}>
-              Edited
-            </span>
-          )}
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              color,
-              background: "var(--surface)",
-              borderRadius: 999,
-              padding: "2px 10px",
-              textTransform: "uppercase",
-              letterSpacing: 0.3,
-            }}
-          >
-            {CHANGE_LABEL[claim.amendment.change]}
-          </span>
+          {edited && <Pill tone="blue">Edited</Pill>}
+          <Pill tone={CHANGE_TONE[claim.amendment.change]}>{CHANGE_LABEL[claim.amendment.change]}</Pill>
         </div>
       </div>
       {claim.amendment.plan_summary && (

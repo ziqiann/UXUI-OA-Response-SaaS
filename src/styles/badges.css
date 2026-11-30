@@ -1,0 +1,35 @@
+/* Shared status/label pill — added 2026-12-01 while restyling Steps 3-6. Before this, every "AI
+   recommended" / "Edited" / "Amended" / change-type badge across these pages was its own inline
+   `{fontSize, fontWeight, color, background, borderRadius: 999, padding}` object, each hand-tuned and each
+   silently using light-mode-only hex in a couple of spots (Step5's SOURCE_COLOR/SOURCE_BG). One shared class
+   per tone keeps every pill the same shape/weight and dark-mode-correct (tokens.css's --*-soft backgrounds
+   already adapt via light-dark()) — closer to the soft pill-badge language in the Clearbill reference Daai
+   liked (soft tinted background + dot/icon + text, not a hard-edged border). */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 2px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.pill-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.pill-blue { color: var(--blue); background: var(--blue-soft); }
+.pill-green { color: var(--green); background: var(--green-soft); }
+.pill-amber { color: var(--amber); background: var(--amber-soft); }
+.pill-red { color: var(--red); background: var(--red-soft); }
+.pill-purple { color: var(--purple); background: var(--purple-soft); }
+.pill-muted { color: var(--muted); background: var(--surface); }
