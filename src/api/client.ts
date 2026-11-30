@@ -151,14 +151,20 @@ export async function getWorkspaceObjects<TBody = unknown>(
 // by), then the highest `version` among those — use it in place of a raw `.find()`/`.filter()` wherever a page
 // reads one specific object (or a specific run's objects) out of a getWorkspaceObjects() result, so an older
 // corrected-over version can never shadow the current one.
-const LIVE_STATUSES = new Set<OaObjectStatus>(["PROPOSED", "VALID"]);
+// Bug found 2026-11-30, same day as the fix above: OaObjectStatus's type is declared uppercase
+// ("PROPOSED"/"VALID"/...) but the real serialized values on the wire are lowercase ("proposed"/"valid"/...,
+// confirmed straight from Daai's console dump) — comparing against the uppercase set here matched nothing at
+// all, so EVERY object got filtered out and Step6 (and every other step) got stuck on "Loading…" forever.
+// Normalize to uppercase before comparing, same as OaWorkspaceController.java's own parse() does server-side.
+const LIVE_STATUSES = new Set(["PROPOSED", "VALID"]);
+const isLive = (status: OaObjectStatus) => LIVE_STATUSES.has(String(status).toUpperCase());
 
 export function latestLiveObject<TBody>(
   objs: OaObject<TBody>[],
   predicate: (o: OaObject<TBody>) => boolean
 ): OaObject<TBody> | undefined {
   return objs
-    .filter((o) => predicate(o) && LIVE_STATUSES.has(o.status))
+    .filter((o) => predicate(o) && isLive(o.status))
     .reduce<OaObject<TBody> | undefined>((best, o) => (!best || o.version > best.version ? o : best), undefined);
 }
 
@@ -166,7 +172,7 @@ export function latestLiveObjects<TBody>(
   objs: OaObject<TBody>[],
   predicate: (o: OaObject<TBody>) => boolean
 ): OaObject<TBody>[] {
-  const live = objs.filter((o) => predicate(o) && LIVE_STATUSES.has(o.status));
+  const live = objs.filter((o) => predicate(o) && isLive(o.status));
   const byObjectId = new Map<string, OaObject<TBody>>();
   for (const o of live) {
     const current = byObjectId.get(o.object_id);
