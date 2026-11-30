@@ -1,25 +1,126 @@
+/* Dark mode added 2026-11-30 (modern-web-guidance's `dark-mode` guide, applied while redesigning Step6):
+   color-scheme MUST be set on :root (not just body) so the browser also themes root-level native UI
+   (scrollbars, the initial canvas background) — see that guide's "2. Apply page-wide color scheme" step.
+   light-dark() needs Baseline since 2024-05-13 (Chrome 123, Firefox 120, Safari 17.5); the @media fallback
+   below keeps every one of these tokens correct in older browsers per the guide's documented fallback. */
 :root {
-  --ink: #0f1623;
-  --ink2: #3d4658;
-  --muted: #7a8394;
-  --faint: #9aa1ab;
-  --rule: #dde2ea;
-  --rule2: #eaedf1;
-  --surface: #f6f7f9;
-  --white: #fff;
-  --blue: #1a56e8;
-  --blue-d: #1240c0;
-  --blue-soft: #eaf1fe;
+  --ink-light: #0f1623;
+  --ink-dark: #e7eaf0;
+  --ink2-light: #3d4658;
+  --ink2-dark: #c2c8d4;
+  --muted-light: #7a8394;
+  --muted-dark: #9099ab;
+  --faint-light: #9aa1ab;
+  --faint-dark: #767e8c;
+  --rule-light: #dde2ea;
+  --rule-dark: #333c4d;
+  --rule2-light: #eaedf1;
+  --rule2-dark: #2a3240;
+  --surface-light: #f6f7f9;
+  --surface-dark: #11151d;
+  --card-light: #fff;
+  --card-dark: #1a202c;
+  --blue-light: #1a56e8;
+  --blue-dark: #6e9bff;
+  --blue-d-light: #1240c0;
+  --blue-d-dark: #8fb1ff;
+  --blue-soft-light: #eaf1fe;
+  --blue-soft-dark: #16233f;
   --blue-ring: rgba(26, 86, 232, 0.18);
-  --amber: #d97706;
-  --amber-soft: #fef6ec;
+  --amber-light: #d97706;
+  --amber-dark: #f0a93e;
+  --amber-soft-light: #fef6ec;
+  --amber-soft-dark: #352507;
   --amber-ring: rgba(217, 119, 6, 0.18);
-  --purple: #6d28d9;
-  --purple-soft: #f3edfe;
-  --green: #0f7a5a;
-  --green-soft: #e5f4ef;
-  --red: #dc2626;
-  --red-soft: #fef2f2;
+  --purple-light: #6d28d9;
+  --purple-dark: #b79bf5;
+  --purple-soft-light: #f3edfe;
+  --purple-soft-dark: #241a3a;
+  --green-light: #0f7a5a;
+  --green-dark: #4fd6ab;
+  --green-soft-light: #e5f4ef;
+  --green-soft-dark: #0f2b22;
+  --red-light: #dc2626;
+  --red-dark: #ff8a8a;
+  --red-soft-light: #fef2f2;
+  --red-soft-dark: #371414;
+
+  --ink: light-dark(var(--ink-light), var(--ink-dark));
+  --ink2: light-dark(var(--ink2-light), var(--ink2-dark));
+  --muted: light-dark(var(--muted-light), var(--muted-dark));
+  --faint: light-dark(var(--faint-light), var(--faint-dark));
+  --rule: light-dark(var(--rule-light), var(--rule-dark));
+  --rule2: light-dark(var(--rule2-light), var(--rule2-dark));
+  --surface: light-dark(var(--surface-light), var(--surface-dark));
+  --white: light-dark(#fff, var(--card-dark));
+  --card: light-dark(var(--card-light), var(--card-dark));
+  --blue: light-dark(var(--blue-light), var(--blue-dark));
+  --blue-d: light-dark(var(--blue-d-light), var(--blue-d-dark));
+  --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+  --amber: light-dark(var(--amber-light), var(--amber-dark));
+  --amber-soft: light-dark(var(--amber-soft-light), var(--amber-soft-dark));
+  --purple: light-dark(var(--purple-light), var(--purple-dark));
+  --purple-soft: light-dark(var(--purple-soft-light), var(--purple-soft-dark));
+  --green: light-dark(var(--green-light), var(--green-dark));
+  --green-soft: light-dark(var(--green-soft-light), var(--green-soft-dark));
+  --red: light-dark(var(--red-light), var(--red-dark));
+  --red-soft: light-dark(var(--red-soft-light), var(--red-soft-dark));
+
+  /* MANDATORY: lets the browser theme scrollbars/form controls/the canvas to match whichever side of each
+     light-dark() pair above is active, instead of leaving them stuck in light mode. */
+  color-scheme: light dark;
+}
+
+/* Fallback for browsers without light-dark() (Baseline since 2024-05-13) — same tokens, resolved via
+   prefers-color-scheme instead, per the guide's "Fallbacks & browser support for light-dark()" section. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root {
+    --ink: var(--ink-light);
+    --ink2: var(--ink2-light);
+    --muted: var(--muted-light);
+    --faint: var(--faint-light);
+    --rule: var(--rule-light);
+    --rule2: var(--rule2-light);
+    --surface: var(--surface-light);
+    --white: #fff;
+    --card: var(--card-light);
+    --blue: var(--blue-light);
+    --blue-d: var(--blue-d-light);
+    --blue-soft: var(--blue-soft-light);
+    --amber: var(--amber-light);
+    --amber-soft: var(--amber-soft-light);
+    --purple: var(--purple-light);
+    --purple-soft: var(--purple-soft-light);
+    --green: var(--green-light);
+    --green-soft: var(--green-soft-light);
+    --red: var(--red-light);
+    --red-soft: var(--red-soft-light);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: var(--ink-dark);
+      --ink2: var(--ink2-dark);
+      --muted: var(--muted-dark);
+      --faint: var(--faint-dark);
+      --rule: var(--rule-dark);
+      --rule2: var(--rule2-dark);
+      --surface: var(--surface-dark);
+      --white: var(--card-dark);
+      --card: var(--card-dark);
+      --blue: var(--blue-dark);
+      --blue-d: var(--blue-d-dark);
+      --blue-soft: var(--blue-soft-dark);
+      --amber: var(--amber-dark);
+      --amber-soft: var(--amber-soft-dark);
+      --purple: var(--purple-dark);
+      --purple-soft: var(--purple-soft-dark);
+      --green: var(--green-dark);
+      --green-soft: var(--green-soft-dark);
+      --red: var(--red-dark);
+      --red-soft: var(--red-soft-dark);
+    }
+  }
 }
 
 * {

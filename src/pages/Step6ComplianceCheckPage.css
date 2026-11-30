@@ -1,0 +1,110 @@
+/* Step6's checklist accordion — rebuilt on native <details>/<summary> per modern-web-guidance's `accordion`
+   guide: prefer `details` over a custom button+useState toggle so screen readers and find-in-page get the
+   disclosure state for free, and the content is never hidden with display:none (details uses
+   content-visibility under the hood, which keeps text findable and lets height animate). */
+
+:root {
+  /* Inline data-URI so the chevron needs no separate asset file; single-color SVG, masked so it follows
+     currentColor per the accordion guide's "Customizing the marker" section. */
+  --chevron-icon: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>');
+}
+
+.step6-check {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--check-border, var(--rule));
+  background: var(--check-bg, var(--card));
+}
+
+.step6-check > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+/* Safari/old Chrome still box the ::marker triangle even after list-style:none on the parent */
+.step6-check > summary::marker,
+.step6-check > summary::-webkit-details-marker {
+  display: none;
+  content: "";
+}
+
+.step6-check > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.step6-check__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.step6-check__title-text {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.step6-check__subtitle {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.step6-check__badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--check-border, var(--rule));
+  text-transform: uppercase;
+}
+
+/* Custom marker drawn with ::before instead of the native triangle, per the guide — rotates instead of
+   swapping icons so prefers-reduced-motion users still get an instant, correct end state. */
+.step6-check__chevron {
+  inline-size: 1em;
+  block-size: 1em;
+  flex-shrink: 0;
+  background-color: currentColor;
+  color: var(--faint);
+  mask: var(--chevron-icon) no-repeat center / contain;
+  rotate: -90deg;
+}
+
+.step6-check[open] > summary .step6-check__chevron {
+  rotate: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step6-check__chevron {
+    transition: rotate 0.2s;
+  }
+}
+
+.step6-check__body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Slide animation per the guide: animate block-size on ::details-content, transition content-visibility
+   discretely so the content stays rendered (and findable) until the collapse finishes. */
+.step6-check::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.step6-check:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step6-check::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}

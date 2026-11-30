@@ -27,8 +27,9 @@
 // would be building on an assumption the backend doesn't support. Flagged to Daai in chat, not just here.
 // Likewise there's no "package all three into one file" endpoint — once the statement is generated, this
 // page just shows all three PDF downloads side by side rather than pretending to bundle them.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import "./Step6ComplianceCheckPage.css";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
@@ -62,8 +63,11 @@ import type {
 
 type CheckStatus = "passed" | "warning" | "failed";
 
-const STATUS_COLOR: Record<CheckStatus, string> = { passed: "#15803d", warning: "var(--amber)", failed: "var(--red)" };
-const STATUS_BG: Record<CheckStatus, string> = { passed: "#eafaf0", warning: "var(--amber-soft)", failed: "#fdeaea" };
+// Reuse the app's existing dark-mode-aware --green/--amber/--red tokens (tokens.css) instead of the
+// hardcoded hex this page used before, so these colors adapt with the rest of the app under
+// prefers-color-scheme: dark instead of staying fixed to light-mode values.
+const STATUS_COLOR: Record<CheckStatus, string> = { passed: "var(--green)", warning: "var(--amber)", failed: "var(--red)" };
+const STATUS_BG: Record<CheckStatus, string> = { passed: "var(--green-soft)", warning: "var(--amber-soft)", failed: "var(--red-soft)" };
 const STATUS_ICON: Record<CheckStatus, typeof CheckCircleIcon> = { passed: CheckCircleIcon, warning: WarningIcon, failed: CancelIcon };
 const STATUS_LABEL: Record<CheckStatus, string> = { passed: "Pass", warning: "Warning", failed: "Failed" };
 
@@ -72,6 +76,12 @@ export function Step6ComplianceCheckPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+
+  // Ids for each textarea's aria-labelledby — see ScrollableTextarea's comment.
+  const amendmentsTitleId = useId();
+  const otherClaimsTitleId = useId();
+  const partETitleId = useId();
+  const oaSummaryTitleId = useId();
 
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [originalDoc, setOriginalDoc] = useState<DocumentBody | null>(null);
@@ -340,15 +350,15 @@ export function Step6ComplianceCheckPage() {
         readonly={readonly}
       />
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
           <span
             style={{
               fontSize: 12,
               fontWeight: 700,
-              color: passingCount === checks.length ? "#15803d" : "var(--amber)",
-              background: passingCount === checks.length ? "#eafaf0" : "var(--amber-soft)",
+              color: passingCount === checks.length ? "var(--green)" : "var(--amber)",
+              background: passingCount === checks.length ? "var(--green-soft)" : "var(--amber-soft)",
               borderRadius: 999,
               padding: "3px 11px",
             }}
@@ -363,7 +373,7 @@ export function Step6ComplianceCheckPage() {
         </div>
       </section>
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
         <h3 style={{ fontSize: 14, margin: "0 0 4px" }}>Supplementary content</h3>
         <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 14px" }}>
           Generated from the confirmed claims and arguments. Edit any of the three sections below, then confirm
@@ -373,17 +383,19 @@ export function Step6ComplianceCheckPage() {
           <SupplementarySection
             number="6.1"
             title="Amendment statement"
+            titleId={amendmentsTitleId}
             description="Each amendment to the claim set and the paragraph it is based on."
             confirmed={confirmedSections.amendments}
             readonly={readonly}
             onConfirm={() => confirmSection("amendments")}
           >
-            <ScrollableTextarea value={amendmentsText()} onChange={setAmendmentsText} readonly={readonly} />
+            <ScrollableTextarea value={amendmentsText()} onChange={setAmendmentsText} readonly={readonly} labelledBy={amendmentsTitleId} />
           </SupplementarySection>
 
           <SupplementarySection
             number="6.2"
             title="Inventiveness of the remaining claims"
+            titleId={otherClaimsTitleId}
             description="One short passage per other claim, or a standard summary covering all of them."
             confirmed={confirmedSections.other_claims}
             readonly={readonly}
@@ -394,24 +406,35 @@ export function Step6ComplianceCheckPage() {
             ) : (
               <>
                 <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-                  {(["standard_summary", "selected_detailed"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      onClick={() => !readonly && setOtherClaimsMode(mode)}
-                      disabled={readonly}
-                      style={{
-                        padding: "6px 12px",
-                        fontSize: 12,
-                        borderRadius: 6,
-                        border: "1px solid var(--rule)",
-                        background: doc.other_claims_reasoning.mode === mode ? "var(--blue)" : "#fff",
-                        color: doc.other_claims_reasoning.mode === mode ? "#fff" : "var(--ink)",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {mode === "standard_summary" ? "Standard summary" : "Selected claims, detailed"}
-                    </button>
-                  ))}
+                  {(["standard_summary", "selected_detailed"] as const).map((mode) => {
+                    const selected = doc.other_claims_reasoning.mode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => !readonly && setOtherClaimsMode(mode)}
+                        disabled={readonly}
+                        // aria-pressed (forms guide: "use non-color visual cues... don't rely on color
+                        // alone") — the checkmark below is the same non-color cue sighted users get.
+                        aria-pressed={selected}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          padding: "6px 12px",
+                          fontSize: 12,
+                          borderRadius: 6,
+                          border: "1px solid var(--rule)",
+                          background: selected ? "var(--blue)" : "var(--card)",
+                          color: selected ? "#fff" : "var(--ink)",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {selected && <CheckCircleIcon size={13} />}
+                        {mode === "standard_summary" ? "Standard summary" : "Selected claims, detailed"}
+                      </button>
+                    );
+                  })}
                 </div>
                 <ScrollableTextarea
                   value={
@@ -421,6 +444,7 @@ export function Step6ComplianceCheckPage() {
                   }
                   onChange={setOtherClaimsSummaryText}
                   readonly={readonly}
+                  labelledBy={otherClaimsTitleId}
                 />
               </>
             )}
@@ -429,6 +453,7 @@ export function Step6ComplianceCheckPage() {
           <SupplementarySection
             number="6.3"
             title="Reply to the examiner's other objections"
+            titleId={partETitleId}
             description="Point-by-point reply to anything the OA raised outside novelty/inventiveness (clarity, support, specification defects)."
             confirmed={confirmedSections.part_e}
             readonly={readonly || !doc.part_e_response.is_active}
@@ -439,13 +464,13 @@ export function Step6ComplianceCheckPage() {
                 {doc.part_e_response.rebuttal_statement}
               </p>
             ) : (
-              <ScrollableTextarea value={doc.part_e_response.rebuttal_statement} onChange={setPartEText} readonly={readonly} />
+              <ScrollableTextarea value={doc.part_e_response.rebuttal_statement} onChange={setPartEText} readonly={readonly} labelledBy={partETitleId} />
             )}
           </SupplementarySection>
         </div>
       </section>
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
         <h3 style={{ fontSize: 14, margin: "0 0 14px" }}>Generate &amp; download</h3>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <FileRow
@@ -487,7 +512,7 @@ export function Step6ComplianceCheckPage() {
       </section>
 
       {claimSet && (
-        <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
           <summary style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Final claims being submitted</summary>
           <pre style={{ fontSize: 13, lineHeight: 2, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "12px 0 0" }}>
             {claimSet.clean_claims_text}
@@ -495,12 +520,17 @@ export function Step6ComplianceCheckPage() {
         </details>
       )}
 
-      <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
-        <summary style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+      <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
+        <summary id={oaSummaryTitleId} style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
           OA summary (carried forward to the next round)
         </summary>
         <div style={{ marginTop: 12 }}>
-          <ScrollableTextarea value={summary.summary_text} onChange={(t) => setSummary((prev) => (prev ? { ...prev, summary_text: t } : prev))} readonly={readonly} />
+          <ScrollableTextarea
+            value={summary.summary_text}
+            onChange={(t) => setSummary((prev) => (prev ? { ...prev, summary_text: t } : prev))}
+            readonly={readonly}
+            labelledBy={oaSummaryTitleId}
+          />
         </div>
       </details>
 
@@ -534,7 +564,6 @@ function ChecklistRow({
   fixStep?: string;
   onOpenFixStep: () => void;
 }) {
-  const [open, setOpen] = useState(check.status !== "passed");
   const status = check.status as CheckStatus;
   const Icon = STATUS_ICON[status];
   const detail =
@@ -544,56 +573,61 @@ function ChecklistRow({
         ? check.logic_closed_loop_description
         : check.clarity_description;
 
+  // Native <details>/<summary> accordion (modern-web-guidance's `accordion` guide) in place of the previous
+  // button+useState toggle: the browser owns the open/closed state (so Cmd/Ctrl-F find-in-page can jump
+  // straight to a collapsed defect even though it's hidden, which content-visibility supports and
+  // display:none would not), and no onClick/aria-expanded bookkeeping is needed. defaultOpen is uncontrolled
+  // — the attorney can still collapse a failing check or reopen a passed one same as before.
   return (
-    <div style={{ border: `1px solid ${STATUS_COLOR[status]}`, borderRadius: 8, background: STATUS_BG[status], overflow: "hidden" }}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", textAlign: "left" }}
-      >
+    <details
+      className="step6-check"
+      open={status !== "passed"}
+      style={{ ["--check-border" as string]: STATUS_COLOR[status], ["--check-bg" as string]: STATUS_BG[status] }}
+    >
+      <summary>
         <Icon size={18} color={STATUS_COLOR[status]} />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 700 }}>{title}</div>
-          <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{subtitle}</div>
+        <div className="step6-check__title">
+          <div className="step6-check__title-text">{title}</div>
+          <div className="step6-check__subtitle">{subtitle}</div>
         </div>
-        <span style={{ fontSize: 11, fontWeight: 700, color: STATUS_COLOR[status], textTransform: "uppercase" }}>
+        <span className="step6-check__badge" style={{ color: STATUS_COLOR[status] }}>
           {STATUS_LABEL[status]}
         </span>
-        <span style={{ fontSize: 11, color: "var(--faint)" }}>{open ? "▾" : "▸"}</span>
-      </button>
-      {open && (
-        <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-          <p style={{ fontSize: 12.5, color: "var(--ink2)", margin: 0 }}>{detail}</p>
-          {bullets && bullets.length > 0 && (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ink2)" }}>
-              {bullets.map((b, i) => (
-                <li key={i}>{b}</li>
-              ))}
-            </ul>
-          )}
-          {quotes && quotes.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {quotes.map((q, i) => (
-                <div key={i} style={{ background: "#fff", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px", fontSize: 12, color: "var(--ink2)" }}>
-                  原说明书第{q.source}段：“{q.passage}”
-                </div>
-              ))}
-            </div>
-          )}
-          {action && <p style={{ fontSize: 12.5, color: STATUS_COLOR[status], margin: 0, fontWeight: 600 }}>{action}</p>}
-          {status !== "passed" && (
-            <button onClick={onOpenFixStep} style={{ alignSelf: "flex-start", padding: "6px 14px", fontSize: 12 }}>
-              Open fix step
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+        <span className="step6-check__chevron" aria-hidden="true" />
+      </summary>
+      <div className="step6-check__body">
+        <p style={{ fontSize: 12.5, color: "var(--ink2)", margin: 0 }}>{detail}</p>
+        {bullets && bullets.length > 0 && (
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ink2)" }}>
+            {bullets.map((b, i) => (
+              <li key={i}>{b}</li>
+            ))}
+          </ul>
+        )}
+        {quotes && quotes.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {quotes.map((q, i) => (
+              <div key={i} style={{ background: "var(--card)", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px", fontSize: 12, color: "var(--ink2)" }}>
+                原说明书第{q.source}段：“{q.passage}”
+              </div>
+            ))}
+          </div>
+        )}
+        {action && <p style={{ fontSize: 12.5, color: STATUS_COLOR[status], margin: 0, fontWeight: 600 }}>{action}</p>}
+        {status !== "passed" && (
+          <button onClick={onOpenFixStep} style={{ alignSelf: "flex-start", padding: "6px 14px", fontSize: 12 }}>
+            Open fix step
+          </button>
+        )}
+      </div>
+    </details>
   );
 }
 
 function SupplementarySection({
   number,
   title,
+  titleId,
   description,
   confirmed,
   readonly,
@@ -602,6 +636,7 @@ function SupplementarySection({
 }: {
   number: string;
   title: string;
+  titleId: string;
   description: string;
   confirmed: boolean;
   readonly: boolean;
@@ -612,7 +647,9 @@ function SupplementarySection({
     <div style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 14 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--faint)" }}>{number}</span>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>{title}</span>
+        {/* id referenced by this section's textarea's aria-labelledby (forms guide: prefer an existing
+            visible label over aria-label) instead of adding a redundant hidden <label>. */}
+        <span id={titleId} style={{ fontSize: 13, fontWeight: 700 }}>{title}</span>
       </div>
       <p style={{ fontSize: 11.5, color: "var(--muted)", margin: "0 0 10px" }}>{description}</p>
       {children}
@@ -628,9 +665,9 @@ function SupplementarySection({
               padding: "6px 14px",
               fontSize: 12,
               fontWeight: 600,
-              border: `1px solid ${confirmed ? "#15803d" : "var(--rule)"}`,
-              background: confirmed ? "#eafaf0" : "#fff",
-              color: confirmed ? "#15803d" : "inherit",
+              border: `1px solid ${confirmed ? "var(--green)" : "var(--rule)"}`,
+              background: confirmed ? "var(--green-soft)" : "var(--card)",
+              color: confirmed ? "var(--green)" : "inherit",
             }}
           >
             {confirmed && <CheckCircleIcon size={13} />} {confirmed ? "Confirmed" : "Confirm this section"}
@@ -644,9 +681,22 @@ function SupplementarySection({
 
 // Fixed max-height + its own scrollbar, so a long generated passage doesn't blow out the whole card — Daai's
 // 2026-11-30 feedback: long text sections should scroll in place instead of taking over the page.
-function ScrollableTextarea({ value, onChange, readonly }: { value: string; onChange: (v: string) => void; readonly: boolean }) {
+function ScrollableTextarea({
+  value,
+  onChange,
+  readonly,
+  labelledBy,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  readonly: boolean;
+  // forms guide: "DO always associate <label> with its input" — points at an existing visible heading
+  // (SupplementarySection's title, or the <summary> below) rather than a new, visually-duplicated <label>.
+  labelledBy: string;
+}) {
   return (
     <textarea
+      aria-labelledby={labelledBy}
       value={value}
       onChange={(e) => !readonly && onChange(e.target.value)}
       disabled={readonly}
