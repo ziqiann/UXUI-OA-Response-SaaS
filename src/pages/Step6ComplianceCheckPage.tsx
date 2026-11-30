@@ -1,0 +1,694 @@
+// Step 6 result screen — "Compliance Check & Output" (Agent 6 / integration-agent), built from the real
+// backend source (confirmed 2026-11-30 by reading IntegrationStageHandler.java (full) and
+// ResponseBuilder.java's document()/otherClaims()/checklist()/summary()/finalClaims()/finalClaimSet()
+// directly — not yet seen in a live response, so this page logs every raw objects array once on load,
+// like every other step page; check the console first if anything here renders empty).
+//
+// Layout confirmed with Daai against her design mockup (2026-11-30, NOT a running screenshot — she
+// clarified this when asked): a "Formal checks" card (the backend's 3-item compliance_checklist), a
+// "Supplementary content" card with THREE individually-confirmable sections, and a "Generate & download"
+// card. The per-section "Confirm this section" / overall "Done" gating below is a FRONTEND-ONLY UX layer —
+// the real backend has one single gate per stage (TextCorrections.java's INTEGRATION Gate / approve()), not
+// a notion of confirming 6.1/6.2/6.3 independently. Here, "Confirm this section" just flips local state that
+// gates when the Statement/Done buttons unlock; the actual POST .../decisions call (built in handleDone)
+// still happens exactly once, submitting the Document/OaSummary as edited.
+//
+// Field mapping from the mockup's 3 numbered sections to real Document fields (none of this is guessed —
+// each maps to a field ResponseBuilder.java actually builds):
+//   6.1 "Amendment statement"              -> doc.sections[] where section === "amendments"
+//   6.2 "Inventiveness of remaining claims" -> doc.other_claims_reasoning (mode + its active summary text)
+//   6.3 "Reply to the examiner's other objections" -> doc.part_e_response.rebuttal_statement
+//       (pre-"confirmed" when !is_active, since ResponseBuilder always fills a fixed placeholder sentence
+//       there rather than leaving it blank — nothing for the attorney to review in that case)
+//
+// PDF exports: ResponseExports.java (read in full) confirms GET .../exports/{file} only ever produces
+// statement.pdf / claims-marked.pdf / claims-clean.pdf — there is NO .docx export anywhere in the backend.
+// The mockup labels these files ".docx"; this page labels them "PDF" instead, since inventing a .docx export
+// would be building on an assumption the backend doesn't support. Flagged to Daai in chat, not just here.
+// Likewise there's no "package all three into one file" endpoint — once the statement is generated, this
+// page just shows all three PDF downloads side by side rather than pretending to bundle them.
+import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { StepStepper } from "../components/StepStepper";
+import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
+import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
+import { CheckCircleIcon, CancelIcon, WarningIcon } from "../components/Icons";
+import {
+  IssueResolutionPanel,
+  buildIssueResolutions,
+  hasUnansweredRequiredIssues,
+  type IssueResolutionState,
+} from "../components/IssueResolutionPanel";
+import {
+  fetchExportPdf,
+  getCurrentStageRun,
+  getStageRunByStage,
+  getWorkspace,
+  getWorkspaceObjects,
+  latestLiveObject,
+  latestLiveObjects,
+  postDecision,
+} from "../api/client";
+import type {
+  ClaimSetBody,
+  ComplianceArticle26_4Check,
+  ComplianceArticle33Check,
+  ComplianceThreeStepLogicCheck,
+  DocumentBody,
+  IssueBody,
+  OaSummaryBody,
+  OaWorkspace,
+} from "../types/workspace";
+
+type CheckStatus = "passed" | "warning" | "failed";
+
+const STATUS_COLOR: Record<CheckStatus, string> = { passed: "#15803d", warning: "var(--amber)", failed: "var(--red)" };
+const STATUS_BG: Record<CheckStatus, string> = { passed: "#eafaf0", warning: "var(--amber-soft)", failed: "#fdeaea" };
+const STATUS_ICON: Record<CheckStatus, typeof CheckCircleIcon> = { passed: CheckCircleIcon, warning: WarningIcon, failed: CancelIcon };
+const STATUS_LABEL: Record<CheckStatus, string> = { passed: "Pass", warning: "Warning", failed: "Failed" };
+
+export function Step6ComplianceCheckPage() {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const readonly = searchParams.get("readonly") === "1";
+
+  const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
+  const [originalDoc, setOriginalDoc] = useState<DocumentBody | null>(null);
+  const [doc, setDoc] = useState<DocumentBody | null>(null);
+  const [originalSummary, setOriginalSummary] = useState<OaSummaryBody | null>(null);
+  const [summary, setSummary] = useState<OaSummaryBody | null>(null);
+  const [claimSet, setClaimSet] = useState<ClaimSetBody | null>(null);
+  const [issues, setIssues] = useState<IssueBody[]>([]);
+  const [issueResolutions, setIssueResolutions] = useState<Record<string, IssueResolutionState>>({});
+  const [busy, setBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportingFile, setExportingFile] = useState<string | null>(null);
+
+  // Local-only "has the attorney clicked Confirm this section" flags for 6.1/6.2/6.3 — see file header.
+  const [confirmedSections, setConfirmedSections] = useState<Record<"amendments" | "other_claims" | "part_e", boolean>>({
+    amendments: false,
+    other_claims: false,
+    part_e: false,
+  });
+  const [statementGenerated, setStatementGenerated] = useState(false);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    getWorkspace(workspaceId).then((ws) => {
+      const run = getCurrentStageRun(ws);
+      console.log(
+        "[Step6] raw agent_specific_output (model's unvalidated audit/logic/others/parte/summary calls, not what's shown below):",
+        run?.agent_specific_output
+      );
+      setWorkspace(ws);
+    });
+  }, [workspaceId]);
+
+  // "integration" is WorkflowStage.INTEGRATION's real serialized stage name — confirmed 2026-11-25 by
+  // reading WorkflowStage.java directly (NOT "compliance", which was only a guess from the UI label).
+  const stageRun = workspace
+    ? readonly
+      ? getStageRunByStage(workspace, "integration")
+      : getCurrentStageRun(workspace)
+    : undefined;
+
+  useEffect(() => {
+    if (!workspaceId || !stageRun) return;
+    Promise.all([
+      getWorkspaceObjects<DocumentBody>(workspaceId, { objectType: "document" }),
+      getWorkspaceObjects<OaSummaryBody>(workspaceId, { objectType: "oa_summary" }),
+      getWorkspaceObjects<ClaimSetBody>(workspaceId, { objectType: "claim_set" }),
+      getWorkspaceObjects<IssueBody>(workspaceId, { objectType: "issue" }),
+    ]).then(([docObjs, summaryObjs, claimSetObjs, issueObjs]) => {
+      console.log("[Step6] raw document objects:", docObjs);
+      console.log("[Step6] raw oa_summary objects:", summaryObjs);
+      console.log("[Step6] raw issue objects:", issueObjs);
+      // document_type filter: ObjectType.DOCUMENT is shared with the archived response_pdf records
+      // (ResponseExports.java) — only response_statement is this gate's editable object.
+      // latestLiveObject (see its comment in client.ts): a plain .find() here could pick up an older,
+      // already-superseded version of this exact object if a correction created a new version under the
+      // SAME stage_run_id — that's the real cause of a past "Pass" vs. real-Issue contradiction Daai saw.
+      const mineDoc = latestLiveObject(docObjs, (o) => o.stage_run_id === stageRun.id && o.body.document_type === "response_statement");
+      setOriginalDoc(mineDoc?.body ?? null);
+      setDoc(mineDoc?.body ?? null);
+      // Part E pre-confirms itself when there's nothing for the attorney to review (see file header).
+      if (mineDoc?.body && !mineDoc.body.part_e_response.is_active) {
+        setConfirmedSections((prev) => ({ ...prev, part_e: true }));
+      }
+      if (mineDoc?.body && mineDoc.body.other_claims_reasoning.claims_table.length === 0) {
+        setConfirmedSections((prev) => ({ ...prev, other_claims: true }));
+      }
+      const mineSummary = latestLiveObject(summaryObjs, (o) => o.stage_run_id === stageRun.id);
+      setOriginalSummary(mineSummary?.body ?? null);
+      setSummary(mineSummary?.body ?? null);
+      // The FINAL claim set (claim_set_type "final_for_response") this run produced — not Step4's draft.
+      const mineClaimSet = latestLiveObject(claimSetObjs, (o) => o.stage_run_id === stageRun.id && o.body.claim_set_type === "final_for_response");
+      setClaimSet(mineClaimSet?.body ?? null);
+      // Dedup to each Issue's current live version too — otherwise a resolved/corrected issue's old row can
+      // still show up alongside (or instead of) the one that reflects what's actually unresolved right now.
+      setIssues(latestLiveObjects(issueObjs, (o) => o.stage_run_id === stageRun.id).map((o) => o.body));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, stageRun?.id]);
+
+  if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
+  if (!stageRun) {
+    return <p style={{ padding: 32, color: "var(--red)" }}>No stage run matches workflow.current_run_id — check the console.</p>;
+  }
+  if (!doc || !summary) {
+    return (
+      <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
+        <StepStepper currentStep="compliance-check" />
+        {readonly && <ReadOnlyBanner workspace={workspace} />}
+        <p style={{ color: "var(--faint)", marginTop: 20 }}>
+          Loading the response statement and OA summary… (or none found for this run — check the console for the
+          raw objects arrays).
+        </p>
+      </div>
+    );
+  }
+
+  const checklist = doc.compliance_checklist;
+  const checks: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    check: ComplianceArticle33Check | ComplianceThreeStepLogicCheck | ComplianceArticle26_4Check;
+    quotes?: Array<{ claim_number: number; passage: string; source: string }>;
+    bullets?: string[];
+    action: string | null;
+    fixStep?: string;
+  }> = [
+    {
+      key: "article_33",
+      title: "Added matter (Art. 33)",
+      subtitle: "Amended claims vs. original disclosure",
+      check: checklist.article_33_check,
+      quotes: checklist.article_33_check.literal_passages,
+      bullets: [...checklist.article_33_check.unsupported_features, ...checklist.article_33_check.unclear_features],
+      action: checklist.article_33_check.action_required,
+      fixStep: "step4",
+    },
+    {
+      key: "article_26_4",
+      title: "Antecedent basis clarity (Art. 26.4)",
+      subtitle: "Term references and claim dependencies",
+      check: checklist.article_26_4_check,
+      bullets: checklist.article_26_4_check.defects.map((d) => `权利要求${d.claim_number}: ${d.problem}`),
+      action: checklist.article_26_4_check.minor_fix_advice,
+      fixStep: "step4",
+    },
+    {
+      key: "three_step_logic",
+      title: "Argument-chain consistency",
+      subtitle: "Distinguishing features → technical problems → rebuttals",
+      check: checklist.three_step_logic_check,
+      bullets: checklist.three_step_logic_check.flaw_location.map((f) => `${f.argument_unit_id} (step ${f.step}): ${f.problem}`),
+      action: checklist.three_step_logic_check.optimization_suggestion,
+      fixStep: "step5",
+    },
+  ];
+  const passingCount = checks.filter((c) => c.check.status === "passed").length;
+  const anyFailed = checks.some((c) => c.check.status === "failed");
+
+  const allSectionsConfirmed = confirmedSections.amendments && confirmedSections.other_claims && confirmedSections.part_e;
+  const statementBlockedReason = anyFailed
+    ? "A compliance check above is failing — fix it (see 'Open Step 4/5' on that check) before the statement can be generated."
+    : !allSectionsConfirmed
+      ? `Confirm ${3 - Object.values(confirmedSections).filter(Boolean).length} more section(s) above.`
+      : null;
+
+  const isDocEdited = JSON.stringify(doc) !== JSON.stringify(originalDoc);
+  const isSummaryEdited = JSON.stringify(summary) !== JSON.stringify(originalSummary);
+
+  function amendmentsText(): string {
+    return doc!.sections.find((s) => s.section === "amendments")?.text ?? "";
+  }
+  function setAmendmentsText(text: string) {
+    setDoc((prev) => {
+      if (!prev) return prev;
+      const sections = prev.sections.map((s) => (s.section === "amendments" ? { ...s, text } : s));
+      return { ...prev, sections };
+    });
+  }
+  function setOtherClaimsSummaryText(value: string) {
+    setDoc((prev) => {
+      if (!prev) return prev;
+      const key = prev.other_claims_reasoning.mode === "standard_summary" ? "standard_summary_text" : "selected_detailed_text";
+      return { ...prev, other_claims_reasoning: { ...prev.other_claims_reasoning, [key]: value } };
+    });
+  }
+  function setOtherClaimsMode(mode: "standard_summary" | "selected_detailed") {
+    setDoc((prev) => (prev ? { ...prev, other_claims_reasoning: { ...prev.other_claims_reasoning, mode } } : prev));
+  }
+  function setPartEText(rebuttal_statement: string) {
+    setDoc((prev) => (prev ? { ...prev, part_e_response: { ...prev.part_e_response, rebuttal_statement } } : prev));
+  }
+
+  function confirmSection(key: "amendments" | "other_claims" | "part_e") {
+    setConfirmedSections((prev) => ({ ...prev, [key]: true }));
+  }
+
+  async function handleGenerateStatement() {
+    setStatementGenerated(true);
+  }
+
+  async function handleExport(file: "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf") {
+    if (!workspaceId) return;
+    setExportError(null);
+    setExportingFile(file);
+    try {
+      const blob = await fetchExportPdf(workspaceId, file);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingFile(null);
+    }
+  }
+
+  async function handleDone() {
+    // doc/summary are guaranteed non-null by the render-time guard above, but TS can't see across that from
+    // inside this closure — narrow again here rather than asserting.
+    if (!workspaceId || !stageRun || !doc || !summary) return;
+    setBusy(true);
+    setConfirmError(null);
+    try {
+      const changes: unknown[] = [];
+      if (isDocEdited) {
+        changes.push({ operation: "update", object_type: "document", object_id: doc.document_id, object: doc });
+      }
+      if (isSummaryEdited) {
+        changes.push({
+          operation: "update",
+          object_type: "oa_summary",
+          object_id: summary.oa_summary_id,
+          object: summary,
+        });
+      }
+      await postDecision(workspaceId, {
+        stage_run_id: stageRun.id,
+        decision: "approve",
+        // No decision_details: approve() auto-fills statement_edit/modify for this gate when changes is
+        // non-empty and decision_details is omitted (see WorkflowServiceImpl.java's approve()).
+        ...(changes.length > 0 ? { changes } : {}),
+        issue_resolutions: buildIssueResolutions(issues, issueResolutions),
+      });
+      // NOT independently confirmed: what workspace_status/current_stage look like after the LAST stage's
+      // approve() — every earlier step's Confirm & Continue always led to another stage, so ProcessingPage
+      // (which just waits for workspace_status === "waiting_for_user") is reused here too. If the pipeline
+      // is actually done at this point this may need its own "Submitted" screen instead — revisit once this
+      // is tested live.
+      window.location.href = `/workspaces/${workspaceId}/processing`;
+    } catch (e) {
+      setConfirmError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const doneBlockedReason = anyFailed
+    ? "A compliance check above is failing — fix it before this round can be submitted."
+    : !allSectionsConfirmed
+      ? "Confirm all 3 supplementary sections above before finishing."
+      : hasUnansweredRequiredIssues(issues, issueResolutions)
+        ? "Resolve all the issues flagged above (pick Resolved / Accept risk / Dismiss and explain why) before continuing."
+        : null;
+
+  return (
+    <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
+      <StepStepper currentStep="compliance-check" />
+      {readonly && <ReadOnlyBanner workspace={workspace} />}
+      <div>
+        <h2 style={{ fontSize: 24, marginBottom: 4 }}>Compliance Check &amp; Output</h2>
+        <p style={{ color: "var(--muted)", marginTop: 0 }}>
+          Every check runs against the amended claims and the assembled argument. The three filing documents
+          unlock once nothing is flagged.
+        </p>
+      </div>
+
+      <IssueResolutionPanel
+        issues={issues}
+        resolutions={issueResolutions}
+        onChange={(issueId, patch) =>
+          setIssueResolutions((prev) => ({ ...prev, [issueId]: { ...(prev[issueId] ?? { status: null, summary: "" }), ...patch } }))
+        }
+        readonly={readonly}
+      />
+
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: passingCount === checks.length ? "#15803d" : "var(--amber)",
+              background: passingCount === checks.length ? "#eafaf0" : "var(--amber-soft)",
+              borderRadius: 999,
+              padding: "3px 11px",
+            }}
+          >
+            {passingCount} / {checks.length} passing
+          </span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {checks.map(({ key, ...c }) => (
+            <ChecklistRow key={key} {...c} onOpenFixStep={() => navigate(`/workspaces/${workspaceId}/${c.fixStep}?readonly=1`)} />
+          ))}
+        </div>
+      </section>
+
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <h3 style={{ fontSize: 14, margin: "0 0 4px" }}>Supplementary content</h3>
+        <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 14px" }}>
+          Generated from the confirmed claims and arguments. Edit any of the three sections below, then confirm
+          each one.
+        </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <SupplementarySection
+            number="6.1"
+            title="Amendment statement"
+            description="Each amendment to the claim set and the paragraph it is based on."
+            confirmed={confirmedSections.amendments}
+            readonly={readonly}
+            onConfirm={() => confirmSection("amendments")}
+          >
+            <ScrollableTextarea value={amendmentsText()} onChange={setAmendmentsText} readonly={readonly} />
+          </SupplementarySection>
+
+          <SupplementarySection
+            number="6.2"
+            title="Inventiveness of the remaining claims"
+            description="One short passage per other claim, or a standard summary covering all of them."
+            confirmed={confirmedSections.other_claims}
+            readonly={readonly}
+            onConfirm={() => confirmSection("other_claims")}
+          >
+            {doc.other_claims_reasoning.claims_table.length === 0 ? (
+              <p style={{ fontSize: 12.5, color: "var(--faint)", margin: 0 }}>No other claims to argue in this round.</p>
+            ) : (
+              <>
+                <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                  {(["standard_summary", "selected_detailed"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => !readonly && setOtherClaimsMode(mode)}
+                      disabled={readonly}
+                      style={{
+                        padding: "6px 12px",
+                        fontSize: 12,
+                        borderRadius: 6,
+                        border: "1px solid var(--rule)",
+                        background: doc.other_claims_reasoning.mode === mode ? "var(--blue)" : "#fff",
+                        color: doc.other_claims_reasoning.mode === mode ? "#fff" : "var(--ink)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {mode === "standard_summary" ? "Standard summary" : "Selected claims, detailed"}
+                    </button>
+                  ))}
+                </div>
+                <ScrollableTextarea
+                  value={
+                    doc.other_claims_reasoning.mode === "standard_summary"
+                      ? doc.other_claims_reasoning.standard_summary_text
+                      : doc.other_claims_reasoning.selected_detailed_text
+                  }
+                  onChange={setOtherClaimsSummaryText}
+                  readonly={readonly}
+                />
+              </>
+            )}
+          </SupplementarySection>
+
+          <SupplementarySection
+            number="6.3"
+            title="Reply to the examiner's other objections"
+            description="Point-by-point reply to anything the OA raised outside novelty/inventiveness (clarity, support, specification defects)."
+            confirmed={confirmedSections.part_e}
+            readonly={readonly || !doc.part_e_response.is_active}
+            onConfirm={() => confirmSection("part_e")}
+          >
+            {!doc.part_e_response.is_active ? (
+              <p style={{ fontSize: 12.5, color: "var(--ink2)", margin: 0, fontStyle: "italic" }}>
+                {doc.part_e_response.rebuttal_statement}
+              </p>
+            ) : (
+              <ScrollableTextarea value={doc.part_e_response.rebuttal_statement} onChange={setPartEText} readonly={readonly} />
+            )}
+          </SupplementarySection>
+        </div>
+      </section>
+
+      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <h3 style={{ fontSize: 14, margin: "0 0 14px" }}>Generate &amp; download</h3>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <FileRow
+            badge="PDF"
+            title="意见陈述书 (Statement of Opinion)"
+            description="The formal arguments above, composed into one filing-ready text."
+          >
+            {statementGenerated ? (
+              <button onClick={() => handleExport("statement.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+                {exportingFile === "statement.pdf" ? "Rendering…" : "Download"}
+              </button>
+            ) : (
+              <ConfirmContinueButton onClick={handleGenerateStatement} busy={false} blockedReason={statementBlockedReason} label="Generate" />
+            )}
+          </FileRow>
+          <p style={{ fontSize: 11.5, color: "var(--faint)", margin: "-4px 0 2px" }}>
+            The two files below come from Step 4 and are ready immediately:
+          </p>
+          <FileRow
+            badge="PDF"
+            title="修改对照页 (Claims Comparison Page, redline)"
+            description="Additions underlined, deletions struck through."
+          >
+            <button onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+              {exportingFile === "claims-marked.pdf" ? "Rendering…" : "Download"}
+            </button>
+          </FileRow>
+          <FileRow
+            badge="PDF"
+            title="修改替换页 (Claims Replacement Page, clean)"
+            description="Clean final claims text, ready to file."
+          >
+            <button onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+              {exportingFile === "claims-clean.pdf" ? "Rendering…" : "Download"}
+            </button>
+          </FileRow>
+        </div>
+        {exportError && <p style={{ color: "var(--red)", fontSize: 13, marginTop: 10 }}>{exportError}</p>}
+      </section>
+
+      {claimSet && (
+        <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+          <summary style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Final claims being submitted</summary>
+          <pre style={{ fontSize: 13, lineHeight: 2, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "12px 0 0" }}>
+            {claimSet.clean_claims_text}
+          </pre>
+        </details>
+      )}
+
+      <details style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "#fff" }}>
+        <summary style={{ fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+          OA summary (carried forward to the next round)
+        </summary>
+        <div style={{ marginTop: 12 }}>
+          <ScrollableTextarea value={summary.summary_text} onChange={(t) => setSummary((prev) => (prev ? { ...prev, summary_text: t } : prev))} readonly={readonly} />
+        </div>
+      </details>
+
+      {confirmError && <p style={{ color: "var(--red)", fontSize: 13 }}>{confirmError}</p>}
+
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
+        <button onClick={() => navigate(`/workspaces/${workspaceId}/step5?readonly=1`)} style={{ padding: "10px 20px" }}>
+          ← Previous Step
+        </button>
+        {!readonly && <ConfirmContinueButton onClick={handleDone} busy={busy} blockedReason={doneBlockedReason} label="Done" busyLabel="Submitting…" />}
+      </div>
+    </div>
+  );
+}
+
+function ChecklistRow({
+  title,
+  subtitle,
+  check,
+  quotes,
+  bullets,
+  action,
+  onOpenFixStep,
+}: {
+  title: string;
+  subtitle: string;
+  check: ComplianceArticle33Check | ComplianceThreeStepLogicCheck | ComplianceArticle26_4Check;
+  quotes?: Array<{ claim_number: number; passage: string; source: string }>;
+  bullets?: string[];
+  action: string | null;
+  fixStep?: string;
+  onOpenFixStep: () => void;
+}) {
+  const [open, setOpen] = useState(check.status !== "passed");
+  const status = check.status as CheckStatus;
+  const Icon = STATUS_ICON[status];
+  const detail =
+    "basis_description" in check
+      ? check.basis_description
+      : "logic_closed_loop_description" in check
+        ? check.logic_closed_loop_description
+        : check.clarity_description;
+
+  return (
+    <div style={{ border: `1px solid ${STATUS_COLOR[status]}`, borderRadius: 8, background: STATUS_BG[status], overflow: "hidden" }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "none", border: "none", cursor: "pointer", textAlign: "left" }}
+      >
+        <Icon size={18} color={STATUS_COLOR[status]} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 13, fontWeight: 700 }}>{title}</div>
+          <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{subtitle}</div>
+        </div>
+        <span style={{ fontSize: 11, fontWeight: 700, color: STATUS_COLOR[status], textTransform: "uppercase" }}>
+          {STATUS_LABEL[status]}
+        </span>
+        <span style={{ fontSize: 11, color: "var(--faint)" }}>{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <p style={{ fontSize: 12.5, color: "var(--ink2)", margin: 0 }}>{detail}</p>
+          {bullets && bullets.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ink2)" }}>
+              {bullets.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          )}
+          {quotes && quotes.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {quotes.map((q, i) => (
+                <div key={i} style={{ background: "#fff", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px", fontSize: 12, color: "var(--ink2)" }}>
+                  原说明书第{q.source}段：“{q.passage}”
+                </div>
+              ))}
+            </div>
+          )}
+          {action && <p style={{ fontSize: 12.5, color: STATUS_COLOR[status], margin: 0, fontWeight: 600 }}>{action}</p>}
+          {status !== "passed" && (
+            <button onClick={onOpenFixStep} style={{ alignSelf: "flex-start", padding: "6px 14px", fontSize: 12 }}>
+              Open fix step
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SupplementarySection({
+  number,
+  title,
+  description,
+  confirmed,
+  readonly,
+  onConfirm,
+  children,
+}: {
+  number: string;
+  title: string;
+  description: string;
+  confirmed: boolean;
+  readonly: boolean;
+  onConfirm: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 14 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--faint)" }}>{number}</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{title}</span>
+      </div>
+      <p style={{ fontSize: 11.5, color: "var(--muted)", margin: "0 0 10px" }}>{description}</p>
+      {children}
+      {!readonly && (
+        <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            onClick={onConfirm}
+            disabled={confirmed}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "6px 14px",
+              fontSize: 12,
+              fontWeight: 600,
+              border: `1px solid ${confirmed ? "#15803d" : "var(--rule)"}`,
+              background: confirmed ? "#eafaf0" : "#fff",
+              color: confirmed ? "#15803d" : "inherit",
+            }}
+          >
+            {confirmed && <CheckCircleIcon size={13} />} {confirmed ? "Confirmed" : "Confirm this section"}
+          </button>
+          <span style={{ fontSize: 11, color: "var(--faint)" }}>Editable in place — re-confirm after editing.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Fixed max-height + its own scrollbar, so a long generated passage doesn't blow out the whole card — Daai's
+// 2026-11-30 feedback: long text sections should scroll in place instead of taking over the page.
+function ScrollableTextarea({ value, onChange, readonly }: { value: string; onChange: (v: string) => void; readonly: boolean }) {
+  return (
+    <textarea
+      value={value}
+      onChange={(e) => !readonly && onChange(e.target.value)}
+      disabled={readonly}
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        maxHeight: 220,
+        minHeight: 90,
+        overflowY: "auto",
+        border: "1px solid var(--rule)",
+        borderRadius: 6,
+        padding: "9px 11px",
+        fontFamily: "inherit",
+        fontSize: 13,
+        lineHeight: 1.75,
+        resize: "vertical",
+      }}
+    />
+  );
+}
+
+function FileRow({
+  badge,
+  title,
+  description,
+  children,
+}: {
+  badge: string;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--rule)", borderRadius: 8, padding: "10px 14px" }}>
+      <span style={{ fontSize: 10, fontWeight: 700, color: "var(--muted)", border: "1px solid var(--rule)", borderRadius: 4, padding: "2px 6px" }}>
+        {badge}
+      </span>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 13, fontWeight: 600 }}>{title}</div>
+        <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{description}</div>
+      </div>
+      {children}
+    </div>
+  );
+}

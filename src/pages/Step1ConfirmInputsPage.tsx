@@ -14,17 +14,64 @@
 // If any of these renders empty or wrong on first real test, open the browser console (this file logs the raw
 // agent_specific_output once on load) and compare field names against what actually comes back.
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
-import { analysisUnitId, getCurrentStageRun, getWorkspace, postDecision } from "../api/client";
+import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
+import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
+import {
+  IssueResolutionPanel,
+  buildIssueResolutions,
+  hasUnansweredRequiredIssues,
+  type IssueResolutionState,
+} from "../components/IssueResolutionPanel";
+import { analysisUnitId, getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObjects, postDecision } from "../api/client";
 import type {
+  IssueBody,
   OaWorkspace,
   ParsingSegmentation,
   ParsingExamination,
   ParsingClaims,
+  ParsingClaim,
   SectionsByUnit,
   AnalysisUnitSections,
 } from "../types/workspace";
+
+// A claim group: one independent claim (the "root") plus every claim that depends on it, directly or
+// transitively, plus any other independent claim that "corresponds to" it (e.g. a device claim mirroring a
+// method claim — claims.schema.json's corresponds_to_claim_number). Confirmed concept from backend feedback
+// (Evan, 2026-11-12): analysis units are per (route × claim GROUP), not per individual claim — 2 claim
+// groups × 2 examination routes = 4 analysis units for this case, not one unit per dependent claim. Before
+// this fix, selecting a dependent claim (e.g. claim 3) looked up its OWN claim number instead of its group's
+// root (claim 1), which is why Office Action Body showed "Claim 3-D1" tabs that should have read "Claim 1-D1".
+interface ClaimGroup {
+  root: number;
+  members: number[];
+}
+
+function computeClaimGroups(claims: ParsingClaim[]): ClaimGroup[] {
+  const byNumber = new Map(claims.map((c) => [c.claim_number, c]));
+
+  function rootOf(claimNumber: number, seen = new Set<number>()): number {
+    if (seen.has(claimNumber)) return claimNumber; // guard against a malformed dependency cycle
+    seen.add(claimNumber);
+    const claim = byNumber.get(claimNumber);
+    if (!claim) return claimNumber;
+    if (claim.corresponds_to_claim_number != null) return rootOf(claim.corresponds_to_claim_number, seen);
+    if (claim.claim_type === "dependent" && claim.depends_on_claim_numbers.length > 0) {
+      return rootOf(Math.min(...claim.depends_on_claim_numbers), seen);
+    }
+    return claimNumber;
+  }
+
+  const groups = new Map<number, number[]>();
+  for (const claim of claims) {
+    const root = rootOf(claim.claim_number);
+    groups.set(root, [...(groups.get(root) ?? []), claim.claim_number]);
+  }
+  return [...groups.entries()]
+    .map(([root, members]) => ({ root, members: members.sort((a, b) => a - b) }))
+    .sort((a, b) => a.root - b.root);
+}
 
 // Patent Law Art. 22(2) = novelty, Art. 22(3) = inventive step — standard CN practice, not itself part of the
 // API response (the OA's own legal_basis_findings only say "novelty" / "inventive_step").
@@ -42,12 +89,21 @@ const CATEGORY_TABS = [
 
 export function Step1ConfirmInputsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const [searchParams] = useSearchParams();
+  const readonly = searchParams.get("readonly") === "1";
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [selectedClaim, setSelectedClaim] = useState<number | null>(null);
+  // null means "not touched yet" — defaults to showing the lowest-numbered claim expanded (usually claim 1,
+  // the one that matters most per client feedback 2026-11-12); once the user clicks any claim, only that one
+  // stays expanded.
   const [expandedClaim, setExpandedClaim] = useState<number | null>(null);
+  const [touchedExpand, setTouchedExpand] = useState(false);
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
   const [activeCategory, setActiveCategory] = useState<string>("unit");
+  const [issues, setIssues] = useState<IssueBody[]>([]);
+  const [issueResolutions, setIssueResolutions] = useState<Record<string, IssueResolutionState>>({});
 
   // IMPORTANT: every hook in this component must run on every render, regardless of whether workspace/
   // stageRun are loaded yet — calling a hook only after an early "if (!x) return ..." (as a previous version
@@ -65,9 +121,23 @@ export function Step1ConfirmInputsPage() {
     });
   }, [workspaceId]);
 
-  if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
+  const stageRun = workspace ? (readonly ? getStageRunByStage(workspace, "parsing") : getCurrentStageRun(workspace)) : undefined;
 
-  const stageRun = getCurrentStageRun(workspace);
+  // See IssueResolutionPanel.tsx's header comment: a "blocking" or "requires_user_confirmation" open Issue
+  // 409s Confirm & Continue unless answered in issue_resolutions. Issues aren't on the stage run — fetched
+  // via GET .../objects?object_type=issue, like Step2/Step3.
+  useEffect(() => {
+    if (!workspaceId || !stageRun) return;
+    getWorkspaceObjects<IssueBody>(workspaceId, { objectType: "issue" }).then((issueObjs) => {
+      console.log("[Step1] raw issue objects:", issueObjs);
+      // latestLiveObjects (see client.ts): dedupes to each Issue's current version, so a corrected/resolved
+      // issue's older, already-superseded row can't still show up next to (or instead of) the live one.
+      setIssues(latestLiveObjects(issueObjs, (o) => o.stage_run_id === stageRun.id).map((o) => o.body));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, stageRun?.id]);
+
+  if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
   if (!stageRun) {
     return <p style={{ padding: 32, color: "var(--red)" }}>No stage run matches workflow.current_run_id — check the console.</p>;
   }
@@ -83,31 +153,44 @@ export function Step1ConfirmInputsPage() {
   const evidence = examination?.evidence ?? [];
   const oaRound = segmentation?.office_action?.oa_round ?? 1;
 
+  const claimGroups = computeClaimGroups(claims);
   const effectiveSelectedClaim = selectedClaim ?? claims.find((c) => c.claim_type === "independent")?.claim_number ?? null;
+  const selectedGroup = claimGroups.find((g) => g.members.includes(effectiveSelectedClaim ?? -1)) ?? claimGroups[0];
 
-  // Every (route, claim) pair that assesses the selected claim — this is our best client-side reconstruction of
-  // the backend's "analysis units" without calling GET .../objects. Each becomes one unit tab below.
-  const unitsForSelectedClaim = (examination?.routes ?? [])
-    .flatMap((route) =>
-      route.claim_assessments
-        .filter((a) => a.claim_number === effectiveSelectedClaim)
-        .map((a) => ({
+  // Every route that assesses this claim GROUP (any member claim) — one tab per route, using the group's
+  // root claim number for both the label and the analysis-unit id, per the real backend model: an analysis
+  // unit is (route × claim group), not (route × individual claim). See the ClaimGroup comment above.
+  const unitsForSelectedGroup = selectedGroup
+    ? (examination?.routes ?? [])
+        .filter((route) => route.claim_assessments.some((a) => selectedGroup.members.includes(a.claim_number)))
+        .map((route) => ({
           routeOrder: route.route_order,
           baseLabel: route.base_evidence_label ?? `route ${route.route_order}`,
-          claimNumber: a.claim_number,
-          unitId: analysisUnitId(oaRound, route.route_order, a.claim_number),
+          groupRoot: selectedGroup.root,
+          unitId: analysisUnitId(oaRound, route.route_order, selectedGroup.root),
         }))
-    );
+    : [];
 
-  const activeUnit = unitsForSelectedClaim[activeUnitIndex] ?? unitsForSelectedClaim[0];
+  const activeUnit = unitsForSelectedGroup[activeUnitIndex] ?? unitsForSelectedGroup[0];
   const activeSections: AnalysisUnitSections | undefined = activeUnit && sectionsByUnit?.[activeUnit.unitId];
 
   async function handleConfirm() {
     if (!workspaceId || !stageRun) return;
     setBusy(true);
+    setConfirmError(null);
     try {
-      await postDecision(workspaceId, { stage_run_id: stageRun.id, decision: "approve" });
+      await postDecision(workspaceId, {
+        stage_run_id: stageRun.id,
+        decision: "approve",
+        issue_resolutions: buildIssueResolutions(issues, issueResolutions),
+      });
       window.location.href = `/workspaces/${workspaceId}/processing`;
+    } catch (e) {
+      // Common causes: the dev bearer token expired (401 — re-run mint-dev-jwt.sh), or this stage_run_id no
+      // longer matches the workspace's current run (409/400 — someone else already confirmed/reran this
+      // stage, or the page was left open past a rerun). Previously this failed silently; see Daai's
+      // "点击没有反应" report, 2026-11-12.
+      setConfirmError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -127,6 +210,7 @@ export function Step1ConfirmInputsPage() {
   return (
     <div style={{ padding: 32, maxWidth: 1600, margin: "0 auto" }}>
       <StepStepper currentStep="confirm-inputs" />
+      {readonly && <ReadOnlyBanner workspace={workspace} />}
       <h2 style={{ fontSize: 24 }}>Confirm Case Inputs</h2>
       <p style={{ color: "var(--muted)" }}>Four inputs feed every downstream step. Resolve any unresolved references, then continue.</p>
       <p style={{ color: "var(--faint)", fontSize: 13 }}>{stageRun.display_summary}</p>
@@ -153,42 +237,48 @@ export function Step1ConfirmInputsPage() {
           </div>
         </section>
 
-        {/* Claims to Argue */}
+        {/* Claims to Argue — fixed-height scrollbox per client feedback 2026-11-12: don't let claim 1's full
+            text push the whole layout down; only claim 1 is expanded by default, the rest are one-line
+            headers the user scrolls to and clicks open themselves. */}
         <section style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 20 }}>
           <h3>Claims to Argue</h3>
           <p style={{ fontSize: 12, color: "var(--faint)" }}>
             Source: as-filed claims {claims[0]?.claim_number ?? "?"}–{claims[claims.length - 1]?.claim_number ?? "?"}
           </p>
           {claims.length === 0 && <p style={{ color: "var(--faint)", fontSize: 13 }}>No claims parsed yet — check the console.</p>}
-          {claims.map((claim) => {
-            const expanded = expandedClaim === claim.claim_number;
-            const selected = effectiveSelectedClaim === claim.claim_number;
-            return (
-              <div key={claim.claim_number} style={{ border: "1px solid var(--rule)", borderRadius: 8, marginTop: 8, overflow: "hidden" }}>
-                <button
-                  onClick={() => {
-                    setExpandedClaim(expanded ? null : claim.claim_number);
-                    setSelectedClaim(claim.claim_number);
-                    setActiveUnitIndex(0);
-                  }}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    padding: 12,
-                    background: selected ? "var(--blue-soft)" : "transparent",
-                    border: "none",
-                    cursor: "pointer",
-                    fontWeight: 600,
-                  }}
-                >
-                  Claim {claim.claim_number} ({claim.claim_type === "independent" ? "Independent" : "Dependent"})
-                </button>
-                {expanded && (
-                  <p style={{ padding: "0 12px 12px", fontSize: 14, lineHeight: 1.7, color: "var(--muted)" }}>{claim.claim_text}</p>
-                )}
-              </div>
-            );
-          })}
+          <div style={{ maxHeight: 340, overflowY: "auto", paddingRight: 4 }}>
+            {claims.map((claim) => {
+              const defaultExpanded = !touchedExpand && claim.claim_number === (claims[0]?.claim_number ?? 1);
+              const expanded = touchedExpand ? expandedClaim === claim.claim_number : defaultExpanded;
+              const selected = effectiveSelectedClaim === claim.claim_number;
+              return (
+                <div key={claim.claim_number} style={{ border: "1px solid var(--rule)", borderRadius: 8, marginTop: 8, overflow: "hidden" }}>
+                  <button
+                    onClick={() => {
+                      setTouchedExpand(true);
+                      setExpandedClaim(expanded ? null : claim.claim_number);
+                      setSelectedClaim(claim.claim_number);
+                      setActiveUnitIndex(0);
+                    }}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: 12,
+                      background: selected ? "var(--blue-soft)" : "transparent",
+                      border: "none",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Claim {claim.claim_number} ({claim.claim_type === "independent" ? "Independent" : "Dependent"})
+                  </button>
+                  {expanded && (
+                    <p style={{ padding: "0 12px 12px", fontSize: 14, lineHeight: 1.7, color: "var(--muted)" }}>{claim.claim_text}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
 
         {/* Cited references */}
@@ -222,12 +312,17 @@ export function Step1ConfirmInputsPage() {
         {/* Office Action Body */}
         <section style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 20 }}>
           <h3>Office Action Body</h3>
-          {unitsForSelectedClaim.length === 0 ? (
+          {selectedGroup && (
+            <p style={{ fontSize: 12, color: "var(--faint)", marginTop: -8 }}>
+              Claim group {selectedGroup.root} (claims {selectedGroup.members[0]}–{selectedGroup.members[selectedGroup.members.length - 1]})
+            </p>
+          )}
+          {unitsForSelectedGroup.length === 0 ? (
             <p style={{ color: "var(--faint)", fontSize: 13 }}>Select a claim on the left to see the office action's text about it.</p>
           ) : (
             <>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-                {unitsForSelectedClaim.map((unit, i) => (
+                {unitsForSelectedGroup.map((unit, i) => (
                   <button
                     key={unit.unitId}
                     onClick={() => {
@@ -243,7 +338,7 @@ export function Step1ConfirmInputsPage() {
                       cursor: "pointer",
                     }}
                   >
-                    Claim {unit.claimNumber}-{unit.baseLabel}
+                    Claim {unit.groupRoot}-{unit.baseLabel}
                   </button>
                 ))}
                 {CATEGORY_TABS.map((tab) => (
@@ -263,16 +358,20 @@ export function Step1ConfirmInputsPage() {
                   </button>
                 ))}
               </div>
-              {!activeSections ? (
-                <p style={{ color: "var(--faint)", fontSize: 13 }}>
-                  No sections data found for unit <code>{activeUnit?.unitId}</code> — agent_specific_output.sections may use a
-                  different key or shape than guessed. Check the console.
-                </p>
-              ) : activeCategory === "unit" ? (
-                renderExcerpts(activeSections.base_reference_factual_findings)
-              ) : (
-                renderExcerpts(activeSections[activeCategory as keyof AnalysisUnitSections])
-              )}
+              {/* Fixed-height scrollbox, same pattern as "Claims to Argue" — a long OA passage shouldn't push
+                  this section (and the whole 2x2 grid) taller than the other three panels. */}
+              <div style={{ maxHeight: 340, overflowY: "auto", paddingRight: 4 }}>
+                {!activeSections ? (
+                  <p style={{ color: "var(--faint)", fontSize: 13 }}>
+                    No sections data found for unit <code>{activeUnit?.unitId}</code> — agent_specific_output.sections may use
+                    a different key or shape than guessed. Check the console.
+                  </p>
+                ) : activeCategory === "unit" ? (
+                  renderExcerpts(activeSections.base_reference_factual_findings)
+                ) : (
+                  renderExcerpts(activeSections[activeCategory as keyof AnalysisUnitSections])
+                )}
+              </div>
             </>
           )}
         </section>
@@ -285,11 +384,35 @@ export function Step1ConfirmInputsPage() {
         </section>
       )}
 
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
-        <button onClick={handleConfirm} disabled={!canContinue || busy} style={{ padding: "10px 20px" }}>
-          {busy ? "Submitting…" : "Confirm & Continue →"}
-        </button>
-      </div>
+      <IssueResolutionPanel
+        issues={issues}
+        resolutions={issueResolutions}
+        onChange={(issueId, patch) =>
+          setIssueResolutions((prev) => ({ ...prev, [issueId]: { ...(prev[issueId] ?? { status: null, summary: "" }), ...patch } }))
+        }
+        readonly={readonly}
+      />
+
+      {!readonly && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginTop: 24 }}>
+          {confirmError && (
+            <p style={{ color: "var(--red)", fontSize: 13, margin: 0, maxWidth: 480, textAlign: "right" }}>
+              Submit failed: {confirmError}
+            </p>
+          )}
+          <ConfirmContinueButton
+            onClick={handleConfirm}
+            busy={busy}
+            blockedReason={
+              !canContinue
+                ? "There are blocking issues in the parsed document above — resolve them before continuing."
+                : hasUnansweredRequiredIssues(issues, issueResolutions)
+                  ? "Resolve all the issues flagged above (pick Resolved / Accept risk / Dismiss and explain why) before continuing."
+                  : null
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -10,6 +10,9 @@ import type {
   OaWorkspace,
   StageRun,
   DecisionRequest,
+  OaObject,
+  OaObjectType,
+  OaObjectStatus,
 } from "../types/workspace";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -120,6 +123,78 @@ export async function getWorkspaceObjectsRaw(workspaceId: string): Promise<unkno
   return request<unknown>(`/v1/oa-workspaces/${workspaceId}/objects?status=proposed`);
 }
 
+// Typed version, used from Step3 onward (strategy_result, issue, ...) — confirmed route/params from
+// OaWorkspaceController.java's objects() (object_type and status are both optional query params, matched
+// case-insensitively against the real enum names). Filter client-side by stage_run_id when you need a
+// specific run's objects (e.g. a past, read-only stage) rather than whatever is currently "proposed".
+export async function getWorkspaceObjects<TBody = unknown>(
+  workspaceId: string,
+  params: { objectType?: OaObjectType; status?: OaObjectStatus } = {}
+): Promise<OaObject<TBody>[]> {
+  const query = new URLSearchParams();
+  if (params.objectType) query.set("object_type", params.objectType);
+  if (params.status) query.set("status", params.status);
+  const qs = query.toString();
+  return request<OaObject<TBody>[]>(`/v1/oa-workspaces/${workspaceId}/objects${qs ? `?${qs}` : ""}`);
+}
+
+// Real bug found 2026-11-30 (Daai's console dump on Step6, from a workspace where a stage's object had been
+// corrected after its first proposal): getWorkspaceObjects with no status filter returns EVERY stored VERSION
+// of every object — e.g. two rows for the same document (an older "superseded" one and the current one) and
+// two rows for the same Issue object_id. A plain `.find()`/`.filter()` keyed only on stage_run_id can silently
+// grab the stale, already-superseded version if it happens to sit earlier in the array — that's exactly why
+// Step6's Formal checks card showed article_26_4_check as "Pass" (read from the old, superseded document)
+// while the Issue panel still showed the real, un-superseded issue that check's "warning" had raised.
+// ObjectStatus.java (confirmed from source): PROPOSED and VALID are the two "live" states (awaiting
+// confirmation / confirmed); REJECTED, SUPERSEDED and RETIRED are all dead history. This keeps only the live
+// rows for a given predicate (normally `o.stage_run_id === stageRun.id`, same as every page already filters
+// by), then the highest `version` among those — use it in place of a raw `.find()`/`.filter()` wherever a page
+// reads one specific object (or a specific run's objects) out of a getWorkspaceObjects() result, so an older
+// corrected-over version can never shadow the current one.
+const LIVE_STATUSES = new Set<OaObjectStatus>(["PROPOSED", "VALID"]);
+
+export function latestLiveObject<TBody>(
+  objs: OaObject<TBody>[],
+  predicate: (o: OaObject<TBody>) => boolean
+): OaObject<TBody> | undefined {
+  return objs
+    .filter((o) => predicate(o) && LIVE_STATUSES.has(o.status))
+    .reduce<OaObject<TBody> | undefined>((best, o) => (!best || o.version > best.version ? o : best), undefined);
+}
+
+export function latestLiveObjects<TBody>(
+  objs: OaObject<TBody>[],
+  predicate: (o: OaObject<TBody>) => boolean
+): OaObject<TBody>[] {
+  const live = objs.filter((o) => predicate(o) && LIVE_STATUSES.has(o.status));
+  const byObjectId = new Map<string, OaObject<TBody>>();
+  for (const o of live) {
+    const current = byObjectId.get(o.object_id);
+    if (!current || o.version > current.version) byObjectId.set(o.object_id, o);
+  }
+  return [...byObjectId.values()];
+}
+
+// Real confirmed value: "parsing" (lowercase). The rest are inferred by the same naming convention and NOT
+// yet observed for real — if routing breaks again on Step 2+, this map is the first place to check: log
+// workspace.workflow.current_stage and compare against what's here. Shared by ProcessingPage (forward
+// routing) and every step page's "Previous Step" read-only navigation.
+export const STAGE_TO_ROUTE: Record<OaWorkspace["workflow"]["current_stage"], string> = {
+  parsing: "step1",
+  fact_verification: "step2",
+  strategy: "step3",
+  modification: "step4", // confirmed 2026-11-25 — NOT "amendment" (see PipelineStage's comment)
+  debate: "step5", // confirmed 2026-11-25 from WorkflowStage.java directly — NOT "three_step_test"
+  integration: "step6", // confirmed 2026-11-25 from WorkflowStage.java directly — NOT "compliance"
+};
+
+// Finds a past stage's run (e.g. the "parsing" run, to pull its cited-evidence list for a later step's
+// UI) — the LAST attempt of that stage, since a stage can be rerun more than once.
+export function getStageRunByStage(workspace: OaWorkspace, stage: StageRun["stage"]): StageRun | undefined {
+  const runs = workspace.stage_runs.filter((r) => r.stage === stage);
+  return runs[runs.length - 1];
+}
+
 // Builds the analysis-unit id the backend assigns, per ObjectBuilder.java's buildAnalysisUnits():
 // "AU_{round}_ROUTE{2-digit route order}_CLAIM{2-digit claim number}", e.g. "AU_OA01_ROUTE01_CLAIM01".
 // Confirmed from the backend source, NOT yet confirmed as the literal key inside
@@ -129,6 +204,48 @@ export function analysisUnitId(oaRound: number, routeOrder: number, claimNumber:
     .replace("%02d", String(oaRound).padStart(2, "0"))
     .replace("%02d", String(routeOrder).padStart(2, "0"))
     .replace("%02d", String(claimNumber).padStart(2, "0"));
+}
+
+// Builds a claim feature's id the way Features.java's split() does: "MF_{version}_C{claim number}_{3-digit
+// order, 1-based}", e.g. "MF_ORIG_C1_001". "ORIG" is confirmed for the original claim set (Labels.claimVersion
+// on claim_set_id "CLAIMSET_ORIGINAL") -- every claim we deal with before Step 4 (Amend Claims) is original,
+// so this is hardcoded for now; revisit once a later claim set version shows up.
+export function claimFeatureId(claimNumber: number, orderOneBased: number): string {
+  return `MF_ORIG_C${claimNumber}_${String(orderOneBased).padStart(3, "0")}`;
+}
+
+// Builds a description-candidate's id the way Features.java's pick() does: "MF_{version}_SPEC_P{paragraph
+// number}_{2-digit count, 1-based per distinct paragraph}", e.g. "MF_ORIG_SPEC_P0036_01". Call this in array
+// order over candidates.candidates[] — the counter is per paragraph_number, in the order picks appear.
+export function candidateFeatureIds(paragraphNumbers: string[]): string[] {
+  const perParagraph = new Map<string, number>();
+  return paragraphNumbers.map((raw) => {
+    const printed = raw.replace(/[[\]【】\s]/g, "");
+    const n = (perParagraph.get(printed) ?? 0) + 1;
+    perParagraph.set(printed, n);
+    return `MF_ORIG_SPEC_P${printed}_${String(n).padStart(2, "0")}`;
+  });
+}
+
+// GET /v1/oa-workspaces/{id}/exports/{file} — confirmed from OaWorkspaceController.java's export()
+// (gateway-proxied per GatewayRoutesConfig.java) and ResponseExports.java (read in full): works without any
+// GCS config ("Without a PdfStore, as locally, nothing is stored" — render() still runs live either way,
+// only the end-of-round archive-for-later-download step is skipped). The endpoint needs the same bearer
+// auth as every other call here and returns raw PDF bytes, not JSON — request<T>() can't be reused (it
+// always does response.text()/JSON.parse), so this fetches directly and hands back a Blob for the caller
+// to open/download via an object URL (a plain <a href> can't attach the Authorization header).
+export async function fetchExportPdf(
+  workspaceId: string,
+  file: "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf"
+): Promise<Blob> {
+  const response = await fetch(`${API_BASE_URL}/v1/oa-workspaces/${workspaceId}/exports/${file}`, {
+    headers: DEV_BEARER_TOKEN ? { Authorization: `Bearer ${DEV_BEARER_TOKEN}` } : {},
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`GET exports/${file} failed: ${response.status} ${response.statusText} ${body}`);
+  }
+  return response.blob();
 }
 
 export async function postDecision(workspaceId: string, decision: DecisionRequest): Promise<OaWorkspace> {
@@ -142,24 +259,48 @@ export async function postDecision(workspaceId: string, decision: DecisionReques
 // The backend has no webhook/SSE for workspace status (unlike file uploads, which do have
 // /v1/files/{id}/stream via the gateway's event-stream route) — poll on an interval instead.
 // 30s matches what we saw in practice: Agent 1 took ~4 minutes end to end on 4 real files.
+//
+// FIXED a real bug 2026-11-30 (found from Daai's Network tab screenshot: 20 near-simultaneous duplicate
+// GET /v1/oa-workspaces/{id} requests, ~27MB combined): ProcessingPage's `cancelled` flag only ever gated
+// its OWN onTick/.then/.catch callbacks — it never reached into this function, so the `setTimeout(tick, ...)`
+// chain below kept running forever in the background even after the component unmounted (i.e. every time
+// the attorney left a Processing screen — which happens once per Confirm & Continue, so once per step).
+// After 5-6 steps in one sitting, that's 5-6 (or more, after a page reload) immortal zombie pollers all
+// hitting the backend every 30s independently, forever — eventually enough of them land in the same instant
+// to produce a visible burst, and all of them keep fetching the FULL workspace object (which only grows:
+// every stage's agent_specific_output stays in stage_runs[]), which is exactly why the payload was so large.
+// Fix: thread an isCancelled() check through the recursive tick() itself, not just through the one-shot
+// callbacks, so the loop actually stops for good once the caller says to.
 export function pollWorkspaceUntilWaiting(
   workspaceId: string,
-  { intervalMs = 30_000, onTick }: { intervalMs?: number; onTick?: (ws: OaWorkspace) => void } = {}
+  {
+    intervalMs = 30_000,
+    onTick,
+    isCancelled,
+  }: { intervalMs?: number; onTick?: (ws: OaWorkspace) => void; isCancelled?: () => boolean } = {}
 ): Promise<OaWorkspace> {
   return new Promise((resolve, reject) => {
     const tick = async () => {
+      if (isCancelled?.()) return; // the caller stopped caring — let this loop die quietly, not forever
       try {
         const ws = await getWorkspace(workspaceId);
+        if (isCancelled?.()) return;
         onTick?.(ws);
-        if (ws.workspace_status === "waiting_for_user" || ws.workflow.stage_status === "failed") {
-          // workspace_status is the field actually confirmed to flip to "waiting_for_user" in
-          // practice; stage_status "failed" is kept as a belt-and-braces check.
+        // Confirmed 2026-11-30 (see WorkspaceStatus's comment in types/workspace.ts): "completed"/"submitted"
+        // are real terminal states, not just "waiting_for_user" — missing these meant a finished workspace
+        // polled forever and ProcessingPage never routed anywhere once Agent 6 was confirmed.
+        if (
+          ws.workspace_status === "waiting_for_user" ||
+          ws.workspace_status === "completed" ||
+          ws.workspace_status === "submitted" ||
+          ws.workflow.stage_status === "failed"
+        ) {
           resolve(ws);
           return;
         }
         setTimeout(tick, intervalMs);
       } catch (err) {
-        reject(err);
+        if (!isCancelled?.()) reject(err);
       }
     };
     tick();
