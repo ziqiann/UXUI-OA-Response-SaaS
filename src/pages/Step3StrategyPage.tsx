@@ -353,7 +353,7 @@ export function Step3StrategyPage() {
       </div>
 
       {plan.selected_dependent_claims.length > 0 && (
-        <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 16 }}>
+        <section className="ui-card" style={{ padding: 16 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 4 }}>
             <h3 style={{ fontSize: 13, margin: 0 }}>
               Step 1 · Fold dependent claims into Claim {targetClaimNumber ?? "—"}
@@ -425,7 +425,7 @@ export function Step3StrategyPage() {
       )}
 
       {strategyResult.specification_available && plan.selected_description_features.length > 0 && (
-        <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 16 }}>
+        <section className="ui-card" style={{ padding: 16 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 4 }}>
             <h3 style={{ fontSize: 13, margin: 0, color: "var(--ink)" }}>
               Step 2 · Add embodiments from the specification into Claim {targetClaimNumber ?? "—"}
@@ -488,7 +488,7 @@ export function Step3StrategyPage() {
         </section>
       )}
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 16 }}>
+      <section className="ui-card" style={{ padding: 16 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 4 }}>
           <h3 style={{ fontSize: 13, margin: 0 }}>Step 3 · Override the recommendation — add your own material</h3>
           <span style={{ fontSize: 11.5, color: "var(--muted)" }}>optional · local notes, not yet sent to Agent 4</span>
@@ -575,7 +575,7 @@ export function Step3StrategyPage() {
                     key={r.old}
                     style={{
                       padding: "7px 14px",
-                      borderBottom: "1px solid var(--rule2)",
+                      borderBottom: "1px dotted var(--rule)",
                       fontSize: 12.5,
                       color: "var(--ink2)",
                       textDecoration: r.folded ? "line-through" : "none",
@@ -605,7 +605,7 @@ export function Step3StrategyPage() {
                     key={r.old}
                     style={{
                       padding: "7px 14px",
-                      borderBottom: "1px solid var(--rule2)",
+                      borderBottom: "1px dotted var(--rule)",
                       fontSize: 12.5,
                       color: r.folded ? "var(--faint)" : "var(--ink)",
                       fontWeight: r.folded ? 400 : 600,
@@ -700,7 +700,7 @@ function StrategyCard({
         <span style={{ fontSize: 13, fontWeight: 600, color }}>{entry.score}%</span>
       </div>
       <div style={{ fontSize: 13, color: "var(--ink2)", lineHeight: 1.6 }}>{entry.why_this_score}</div>
-      <div style={{ marginTop: 12, borderTop: "1px solid var(--rule2)", paddingTop: 10 }}>
+      <div style={{ marginTop: 12, borderTop: "1px dotted var(--rule)", paddingTop: 10 }}>
         <span
           onClick={(e) => {
             e.stopPropagation();

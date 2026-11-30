@@ -350,11 +350,16 @@ export function Step6ComplianceCheckPage() {
         readonly={readonly}
       />
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
+      <section className="ui-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-            <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
-            <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Article 33 / 26.4 / argument-chain</span>
+          <div className="ui-card__header" style={{ marginBottom: 0 }}>
+            <span className="ui-icon-badge ui-icon-badge-blue">
+              <CheckCircleIcon size={16} />
+            </span>
+            <div>
+              <h3 style={{ fontSize: 14, margin: 0 }}>Formal checks</h3>
+              <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Article 33 / 26.4 / argument-chain</span>
+            </div>
           </div>
           <Pill tone={passingCount === checks.length ? "green" : "amber"} dot>
             {passingCount} / {checks.length} passing
@@ -367,9 +372,14 @@ export function Step6ComplianceCheckPage() {
         </div>
       </section>
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
+      <section className="ui-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-          <h3 style={{ fontSize: 14, margin: 0 }}>Supplementary content</h3>
+          <div className="ui-card__header" style={{ marginBottom: 0 }}>
+            <span className="ui-icon-badge ui-icon-badge-purple">
+              <DescriptionIcon size={16} />
+            </span>
+            <h3 style={{ fontSize: 14, margin: 0 }}>Supplementary content</h3>
+          </div>
           <Pill tone={allSectionsConfirmed ? "green" : "muted"} dot>
             {Object.values(confirmedSections).filter(Boolean).length} / 3 confirmed
           </Pill>
@@ -457,8 +467,13 @@ export function Step6ComplianceCheckPage() {
         </div>
       </section>
 
-      <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
-        <h3 style={{ fontSize: 14, margin: "0 0 14px" }}>Generate &amp; download</h3>
+      <section className="ui-card">
+        <div className="ui-card__header">
+          <span className="ui-icon-badge ui-icon-badge-green">
+            <DownloadIcon size={15} />
+          </span>
+          <h3 style={{ fontSize: 14, margin: 0 }}>Generate &amp; download</h3>
+        </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <FileRow
             badge="PDF"

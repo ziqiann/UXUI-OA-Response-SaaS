@@ -12,13 +12,17 @@
   --muted-dark: #9099ab;
   --faint-light: #9aa1ab;
   --faint-dark: #767e8c;
-  --rule-light: #dde2ea;
+  /* Warm cream palette — added 2026-12-01, matching the "Clearbill" reference design Daai asked the
+     Steps 3-6 pages to move toward: a warm off-white page background and warm-gray (not cool-blue-gray)
+     rule colors, instead of the cool slate palette these were built with. Dark-mode pairs are left as they
+     were (Daai's reference was light-mode only; nothing to match them against yet). */
+  --rule-light: #e8e1d3;
   --rule-dark: #333c4d;
-  --rule2-light: #eaedf1;
+  --rule2-light: #f1ebdc;
   --rule2-dark: #2a3240;
-  --surface-light: #f6f7f9;
+  --surface-light: #f7f3ea;
   --surface-dark: #11151d;
-  --card-light: #fff;
+  --card-light: #fffdf9;
   --card-dark: #1a202c;
   --blue-light: #1a56e8;
   --blue-dark: #6e9bff;

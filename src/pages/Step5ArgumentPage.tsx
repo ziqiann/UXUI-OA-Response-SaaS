@@ -304,7 +304,7 @@ function ArgumentUnitCard({
   }
 
   return (
-    <section style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 20, background: "var(--card)" }}>
+    <section className="ui-card" style={{ borderColor: edited ? "var(--blue)" : undefined }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
         <h3 style={{ fontSize: 15, margin: 0 }}>
           权利要求{unit.target_claim_number} vs {evidenceLabel(unit.base_evidence_id)}
@@ -418,7 +418,7 @@ function ArgumentUnitCard({
               )}
 
               {rebuttal && (
-                <div style={{ marginTop: 10, borderTop: "1px solid var(--rule2)", paddingTop: 10 }}>
+                <div style={{ marginTop: 10, borderTop: "1px dotted var(--rule)", paddingTop: 10 }}>
                   <label style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase" }}>Non-obviousness rebuttal</label>
                   {rebuttal.evidence_rebuttals.map((e, i) => (
                     <div key={e.evidence_id + i} style={{ marginTop: 6, background: "var(--card)", border: "1px solid var(--rule2)", borderRadius: 6, padding: "8px 10px" }}>

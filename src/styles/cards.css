@@ -1,0 +1,41 @@
+/* Shared section-card + icon-badge + dotted-divider primitives — added 2026-12-01 while moving Steps 3-6
+   toward the "Clearbill" reference design Daai pointed to: soft-shadow cards with a thin, warm-toned border
+   instead of a flat 1px rule box, small tinted icon chips next to section titles for visual hierarchy, and
+   dotted separators in place of solid ones for internal row/stat dividers (Clearbill leans on dotted rules
+   and icon badges rather than hard borders everywhere). */
+
+.ui-card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(15, 22, 35, 0.04), 0 1px 10px rgba(15, 22, 35, 0.03);
+}
+
+.ui-card__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ui-icon-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.ui-icon-badge-blue { background: var(--blue-soft); color: var(--blue); }
+.ui-icon-badge-green { background: var(--green-soft); color: var(--green); }
+.ui-icon-badge-amber { background: var(--amber-soft); color: var(--amber); }
+.ui-icon-badge-purple { background: var(--purple-soft); color: var(--purple); }
+
+.divider-dotted {
+  border: none;
+  border-top: 1px dotted var(--rule);
+  margin: 0;
+}

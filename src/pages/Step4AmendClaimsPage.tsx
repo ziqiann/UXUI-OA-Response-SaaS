@@ -196,7 +196,7 @@ export function Step4AmendClaimsPage() {
             修改替换页 · Clean
           </button>
         </div>
-        <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 20, background: "var(--card)" }}>
+        <section className="ui-card">
           {view === "marked" ? (
             // marked_claims_html is server-built from the confirmed claim objects (red strikethrough
             // deletions, blue underline additions) — not raw model text, but still backend-authored markup.
@@ -234,7 +234,7 @@ export function Step4AmendClaimsPage() {
               </thead>
               <tbody>
                 {claimSet.claim_mapping.map((m) => (
-                  <tr key={m.original_claim_id} style={{ borderBottom: "1px solid var(--rule2)" }}>
+                  <tr key={m.original_claim_id} style={{ borderBottom: "1px dotted var(--rule)" }}>
                     <td style={{ padding: "7px 14px", fontWeight: 600 }}>权利要求{m.original_claim_number}</td>
                     <td style={{ padding: "7px 14px" }}>
                       {m.outcome === "folded"
@@ -287,7 +287,7 @@ function ClaimCard({
   onChangeText: (text: string) => void;
 }) {
   return (
-    <div style={{ border: `1px solid ${edited ? "var(--blue)" : "var(--rule)"}`, borderRadius: 10, padding: 16, background: "var(--card)" }}>
+    <div className="ui-card" style={{ padding: 16, borderColor: edited ? "var(--blue)" : undefined }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
         <span style={{ fontSize: 14, fontWeight: 700 }}>权利要求{claim.claim_number}</span>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

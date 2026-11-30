@@ -31,18 +31,21 @@
   white-space: nowrap;
 }
 
+/* Dotted connector (was a solid 1px background bar) — matches the Clearbill reference's horizontal
+   timeline, which uses dotted rules between its node icons rather than a solid filled bar. Drawn with
+   border-top instead of background so the dots render crisply at 1px. */
 .step-stepper__line {
   flex: 1;
-  height: 1px;
-  background: var(--rule);
+  height: 0;
+  border-top: 2px dotted var(--rule);
   margin: 0 4px;
-  transition: background-color 0.2s;
+  transition: border-color 0.2s;
 }
 
-/* A completed step's trailing line is solid blue, so the stepper reads as a filling progress bar rather
+/* A completed step's trailing line goes dotted-blue, so the stepper reads as a filling progress bar rather
    than a row of identical gray segments — added alongside the completed-circle checkmark above. */
 .step-stepper__line[data-filled="true"] {
-  background: var(--blue);
+  border-top-color: var(--blue);
 }
 
 .step-stepper__item[data-state="active"] .step-stepper__circle {
