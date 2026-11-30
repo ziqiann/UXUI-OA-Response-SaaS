@@ -20,19 +20,29 @@
 // decision_details is auto-filled by the backend for this gate when omitted, so handleConfirm doesn't build
 // one itself (unlike Step3, where strategy_selection has no auto-fill). What's folded or added is changed
 // at Agent 3's gate, by going back and rerunning Agent 4 — not editable here.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
 import { Pill, type PillTone } from "../components/Pill";
+import { DownloadIcon } from "../components/Icons";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
   hasUnansweredRequiredIssues,
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
-import { getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObject, latestLiveObjects, postDecision } from "../api/client";
+import {
+  fetchExportPdf,
+  getCurrentStageRun,
+  getStageRunByStage,
+  getWorkspace,
+  getWorkspaceObjects,
+  latestLiveObject,
+  latestLiveObjects,
+  postDecision,
+} from "../api/client";
 import type { ClaimAmendmentChange, ClaimBody, ClaimSetBody, IssueBody, OaWorkspace } from "../types/workspace";
 
 const CHANGE_LABEL: Record<ClaimAmendmentChange, string> = {
@@ -63,8 +73,9 @@ export function Step4AmendClaimsPage() {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [issueResolutions, setIssueResolutions] = useState<Record<string, IssueResolutionState>>({});
   const [editedText, setEditedText] = useState<Record<string, string>>({});
-  const [view, setView] = useState<"marked" | "clean">("marked");
   const [mappingOpen, setMappingOpen] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportingFile, setExportingFile] = useState<string | null>(null);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -124,6 +135,37 @@ export function Step4AmendClaimsPage() {
     return editedText[claim.claim_id] !== undefined && editedText[claim.claim_id] !== claim.claim_text;
   }
 
+  // Recap stats for the "Step 3 Strategy Recap" banner — every number here comes straight out of
+  // claimSet.claim_mapping (every ORIGINAL claim, folded or not — confirmed field) and claims[].amendment.added
+  // (confirmed field), not a new fetch of Step3's strategy_result: Daai's design draft shows a "Strategy C ·
+  // fold claims 2,4,5,6, add 【0031】【0034】【0037】 → claims reduced from 12 to 8" line, but which letter
+  // (A/B/C) was selected isn't present on the claim set itself, so that part is left out rather than guessed
+  // — the fold/add/count numbers below are real.
+  const foldedMappings = claimSet.claim_mapping.filter((m) => m.outcome === "folded");
+  const foldedClaimNumbers = foldedMappings.map((m) => m.original_claim_number);
+  const foldedIntoNumbers = [...new Set(foldedMappings.map((m) => m.folded_into_claim_number).filter((n): n is number => n != null))];
+  const addedParagraphNumbers = [
+    ...new Set(
+      claims.flatMap((c) => c.amendment.added.filter((a) => a.source_type === "description").map((a) => a.paragraph_number))
+    ),
+  ].filter((n): n is string => n != null);
+
+  async function handleExport(file: "claims-marked.pdf" | "claims-clean.pdf") {
+    if (!workspaceId) return;
+    setExportError(null);
+    setExportingFile(file);
+    try {
+      const blob = await fetchExportPdf(workspaceId, file);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingFile(null);
+    }
+  }
+
   async function handleConfirm() {
     if (!workspaceId || !stageRun) return;
     setBusy(true);
@@ -171,7 +213,7 @@ export function Step4AmendClaimsPage() {
         readonly={readonly}
       />
 
-      {!claimSet.is_amended && (
+      {!claimSet.is_amended ? (
         <div
           style={{
             background: "var(--surface)",
@@ -185,29 +227,61 @@ export function Step4AmendClaimsPage() {
           Strategy A (argue as-is) was selected, or nothing was ticked at Step 3 — the claims below are carried
           over unamended, only possibly renumbered.
         </div>
+      ) : (
+        // "Step 3 Strategy Recap" banner, per Daai's design draft — the fold/add/count numbers are all real
+        // (claim_mapping + amendment.added, see the comment above foldedMappings), the recap text itself is
+        // claimSet.version_description (already a real, backend-authored sentence). Not shown: which lettered
+        // strategy (A/B/C) was picked — that lives on Step3's strategy_result, not on this claim set, so it's
+        // left out rather than guessed.
+        <div className="ui-card" style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 20px", flexWrap: "wrap" }}>
+          <Pill tone="purple">Step 3 Strategy Recap</Pill>
+          <span style={{ fontSize: 13, color: "var(--ink2)", flex: 1, minWidth: 260 }}>
+            {claimSet.version_description}
+            {foldedClaimNumbers.length > 0 && (
+              <>
+                {" "}
+                · Fold claim(s) {foldedClaimNumbers.join(", ")} into claim {foldedIntoNumbers.join(", ")}
+              </>
+            )}
+            {addedParagraphNumbers.length > 0 && <> · Add specification {addedParagraphNumbers.map((p) => `【${p}】`).join("、")}</>}
+            {" → "}Claims reduced from {claimSet.claim_mapping.length} to {claims.length}
+          </span>
+        </div>
       )}
 
-      <div>
-        <div className="segmented" style={{ marginBottom: 10, width: "fit-content" }}>
-          <button type="button" className="segmented__option" aria-pressed={view === "marked"} onClick={() => setView("marked")}>
-            修改对照页 · Marked-up
-          </button>
-          <button type="button" className="segmented__option" aria-pressed={view === "clean"} onClick={() => setView("clean")}>
-            修改替换页 · Clean
-          </button>
-        </div>
-        <section className="ui-card">
-          {view === "marked" ? (
-            // marked_claims_html is server-built from the confirmed claim objects (red strikethrough
-            // deletions, blue underline additions) — not raw model text, but still backend-authored markup.
-            <div style={{ fontSize: 14, lineHeight: 2 }} dangerouslySetInnerHTML={{ __html: claimSet.marked_claims_html }} />
-          ) : (
-            <pre style={{ fontSize: 14, lineHeight: 2, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
-              {claimSet.clean_claims_text}
-            </pre>
-          )}
-        </section>
+      {/* Both views side by side, per Daai's design draft (previously a marked/clean toggle showing one at a
+          time). Both stay READ-ONLY renders of claimSet's own fields, not live editors: marked_claims_html is
+          server-built diff markup and clean_claims_text is its plain-text counterpart (both confirmed real
+          fields — see the file header), but there is no confirmed backend contract for editing either of
+          them directly or for keeping two such views "in sync" as you type. The real edit path is still the
+          per-claim cards below (claim_text only, per the MODIFICATION gate) — editing there and confirming is
+          what actually changes these two views, on the next load. */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <DocPane title="Amended Claims — tracked changes" badge="redline">
+          <div style={{ fontSize: 13.5, lineHeight: 1.9 }} dangerouslySetInnerHTML={{ __html: claimSet.marked_claims_html }} />
+        </DocPane>
+        <DocPane title="Amended Claims — clean" badge="clean">
+          <pre style={{ fontSize: 13.5, lineHeight: 1.9, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
+            {claimSet.clean_claims_text}
+          </pre>
+        </DocPane>
       </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11.5, color: "var(--faint)", flex: 1, minWidth: 260 }}>
+          Export both panes — real filing-ready PDFs (the backend has no .docx export anywhere; Daai's design
+          draft labels these .docx, see the note I sent about this).
+        </span>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null}>
+          {exportingFile !== "claims-marked.pdf" && <DownloadIcon size={14} />}
+          {exportingFile === "claims-marked.pdf" ? "Rendering…" : "Export tracked.pdf"}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null}>
+          {exportingFile !== "claims-clean.pdf" && <DownloadIcon size={14} />}
+          {exportingFile === "claims-clean.pdf" ? "Rendering…" : "Export clean.pdf"}
+        </button>
+      </div>
+      {exportError && <p style={{ color: "var(--red)", fontSize: 13 }}>{exportError}</p>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <h3 style={{ fontSize: 13, margin: 0 }}>Review and edit each claim's text</h3>
@@ -270,6 +344,34 @@ export function Step4AmendClaimsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// Window-chrome framing (●●● dots + filename + badge) matching Daai's design draft's "looks like a Word
+// window" pane style — purely decorative CSS, no actual document-editor behavior implied.
+function DocPane({ title, badge, children }: { title: string; badge: string; children: ReactNode }) {
+  return (
+    <section className="ui-card" style={{ padding: 0, overflow: "hidden" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          padding: "10px 16px",
+          borderBottom: "1px solid var(--rule)",
+          background: "var(--surface)",
+        }}
+      >
+        <span style={{ display: "flex", gap: 4 }}>
+          {["#e8a4a0", "#eccb8e", "#a7cf9f"].map((c) => (
+            <span key={c} style={{ width: 9, height: 9, borderRadius: "50%", background: c, display: "inline-block" }} />
+          ))}
+        </span>
+        <span style={{ fontSize: 12.5, fontWeight: 700, flex: 1 }}>{title}</span>
+        <Pill tone="muted">{badge}</Pill>
+      </div>
+      <div style={{ padding: 16, maxHeight: 520, overflowY: "auto" }}>{children}</div>
+    </section>
   );
 }
 
