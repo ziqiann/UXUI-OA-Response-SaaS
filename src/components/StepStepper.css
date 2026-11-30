@@ -36,12 +36,20 @@
   height: 1px;
   background: var(--rule);
   margin: 0 4px;
+  transition: background-color 0.2s;
+}
+
+/* A completed step's trailing line is solid blue, so the stepper reads as a filling progress bar rather
+   than a row of identical gray segments — added alongside the completed-circle checkmark above. */
+.step-stepper__line[data-filled="true"] {
+  background: var(--blue);
 }
 
 .step-stepper__item[data-state="active"] .step-stepper__circle {
   background: var(--blue);
   border-color: var(--blue);
   color: #fff;
+  box-shadow: 0 0 0 3px var(--blue-ring);
 }
 .step-stepper__item[data-state="active"] .step-stepper__label {
   color: var(--ink);
@@ -49,9 +57,13 @@
 }
 
 .step-stepper__item[data-state="completed"] .step-stepper__circle {
-  background: var(--blue-soft);
+  background: var(--blue);
   border-color: var(--blue);
-  color: var(--blue);
+  color: #fff;
+}
+
+.step-stepper__item[data-state="completed"] .step-stepper__label {
+  color: var(--ink2);
 }
 
 .step-stepper__circle--dot {

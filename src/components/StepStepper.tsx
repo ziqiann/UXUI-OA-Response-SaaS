@@ -2,6 +2,7 @@
 // "Compliance Check" (see claimshield_claude_design_prompts_full_flow.md, "Shared design tokens"
 // section, for the full visual spec — this is the functional skeleton to style against it).
 import "./StepStepper.css";
+import { CheckIcon } from "./Icons";
 
 export const PIPELINE_STEPS = [
   { key: "confirm-inputs", label: "Confirm Inputs" },
@@ -37,9 +38,13 @@ export function StepStepper({ currentStep }: StepStepperProps) {
         const state = i < currentIndex ? "completed" : i === currentIndex ? "active" : "upcoming";
         return (
           <div className="step-stepper__item" data-state={state} key={step.key}>
-            <span className="step-stepper__circle">{i + 1}</span>
+            {/* Completed steps show a check instead of their number — at a glance this tells the attorney
+                how far through the 6-stage pipeline they are, not just which step is current (added
+                2026-11-30: previously every non-active circle looked the same outlined style, whether
+                finished or not yet reached). */}
+            <span className="step-stepper__circle">{state === "completed" ? <CheckIcon size={13} color="#fff" /> : i + 1}</span>
             <span className="step-stepper__label">{step.label}</span>
-            {i < PIPELINE_STEPS.length - 1 && <span className="step-stepper__line" />}
+            {i < PIPELINE_STEPS.length - 1 && <span className="step-stepper__line" data-filled={state === "completed"} />}
           </div>
         );
       })}

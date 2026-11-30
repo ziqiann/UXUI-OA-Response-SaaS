@@ -33,7 +33,7 @@ import "./Step6ComplianceCheckPage.css";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
-import { CheckCircleIcon, CancelIcon, WarningIcon } from "../components/Icons";
+import { CheckCircleIcon, CancelIcon, WarningIcon, DownloadIcon, DescriptionIcon } from "../components/Icons";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -479,7 +479,8 @@ export function Step6ComplianceCheckPage() {
             description="The formal arguments above, composed into one filing-ready text."
           >
             {statementGenerated ? (
-              <button onClick={() => handleExport("statement.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+              <button type="button" className="btn btn-secondary" onClick={() => handleExport("statement.pdf")} disabled={exportingFile !== null}>
+                {exportingFile !== "statement.pdf" && <DownloadIcon size={15} />}
                 {exportingFile === "statement.pdf" ? "Rendering…" : "Download"}
               </button>
             ) : (
@@ -494,7 +495,8 @@ export function Step6ComplianceCheckPage() {
             title="修改对照页 (Claims Comparison Page, redline)"
             description="Additions underlined, deletions struck through."
           >
-            <button onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+            <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null}>
+              {exportingFile !== "claims-marked.pdf" && <DownloadIcon size={15} />}
               {exportingFile === "claims-marked.pdf" ? "Rendering…" : "Download"}
             </button>
           </FileRow>
@@ -503,7 +505,8 @@ export function Step6ComplianceCheckPage() {
             title="修改替换页 (Claims Replacement Page, clean)"
             description="Clean final claims text, ready to file."
           >
-            <button onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null} style={{ padding: "7px 16px" }}>
+            <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null}>
+              {exportingFile !== "claims-clean.pdf" && <DownloadIcon size={15} />}
               {exportingFile === "claims-clean.pdf" ? "Rendering…" : "Download"}
             </button>
           </FileRow>
@@ -537,7 +540,7 @@ export function Step6ComplianceCheckPage() {
       {confirmError && <p style={{ color: "var(--red)", fontSize: 13 }}>{confirmError}</p>}
 
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-        <button onClick={() => navigate(`/workspaces/${workspaceId}/step5?readonly=1`)} style={{ padding: "10px 20px" }}>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate(`/workspaces/${workspaceId}/step5?readonly=1`)}>
           ← Previous Step
         </button>
         {!readonly && <ConfirmContinueButton onClick={handleDone} busy={busy} blockedReason={doneBlockedReason} label="Done" busyLabel="Submitting…" />}
@@ -730,12 +733,31 @@ function FileRow({
   children: ReactNode;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--rule)", borderRadius: 8, padding: "10px 14px" }}>
-      <span style={{ fontSize: 10, fontWeight: 700, color: "var(--muted)", border: "1px solid var(--rule)", borderRadius: 4, padding: "2px 6px" }}>
-        {badge}
-      </span>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>{title}</div>
+    <div style={{ display: "flex", alignItems: "center", gap: 14, border: "1px solid var(--rule)", borderRadius: 8, padding: "12px 14px" }}>
+      {/* Document icon + the format badge, replacing the old plain-text-only "PDF" box — reads as a file
+          at a glance instead of needing the label to be read first. */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 36,
+          height: 36,
+          borderRadius: 8,
+          background: "var(--blue-soft)",
+          color: "var(--blue)",
+          flexShrink: 0,
+        }}
+      >
+        <DescriptionIcon size={18} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{title}</span>
+          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--muted)", border: "1px solid var(--rule)", borderRadius: 4, padding: "1px 5px" }}>
+            {badge}
+          </span>
+        </div>
         <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{description}</div>
       </div>
       {children}

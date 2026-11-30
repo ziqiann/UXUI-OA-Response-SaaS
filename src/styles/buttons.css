@@ -1,0 +1,67 @@
+/* Shared button system — added 2026-11-30 while redesigning Step6. Before this, every button in the app
+   (Confirm & Continue, Previous Step, Generate, Download, ...) rendered as a plain unstyled <button>: same
+   gray box, same border, differing only by label text. There was no visual weight telling the attorney which
+   action on a screen is the one to take vs. a secondary/navigation action. These two classes give every
+   button in the app that distinction, consistently. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Primary — the one action a screen wants taken: Confirm & Continue / Done / Generate. */
+.btn-primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--blue-d);
+  border-color: var(--blue-d);
+}
+
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"] {
+  background: var(--rule);
+  border-color: var(--rule);
+  color: var(--faint);
+}
+
+/* Secondary — navigation and already-available actions: Previous Step, Download. Visually recedes behind
+   a primary button on the same row instead of competing with it for attention. */
+.btn-secondary {
+  background: var(--card);
+  border-color: var(--rule);
+  color: var(--ink);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--faint);
+}
+
+.btn-secondary:disabled {
+  color: var(--faint);
+  background: var(--surface);
+}

@@ -183,7 +183,7 @@ export function Step5ArgumentPage() {
       {confirmError && <p style={{ color: "var(--red)", fontSize: 13 }}>{confirmError}</p>}
 
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-        <button onClick={() => navigate(`/workspaces/${workspaceId}/step4?readonly=1`)} style={{ padding: "10px 20px" }}>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate(`/workspaces/${workspaceId}/step4?readonly=1`)}>
           ← Previous Step
         </button>
         {!readonly && (

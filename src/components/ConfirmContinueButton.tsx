@@ -28,6 +28,8 @@ export function ConfirmContinueButton({
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
       <button
+        type="button"
+        className="btn btn-primary"
         onClick={() => {
           if (blocked) {
             setShowReason(true);
@@ -38,12 +40,7 @@ export function ConfirmContinueButton({
         }}
         disabled={busy}
         aria-disabled={blocked}
-        style={{
-          padding: "10px 20px",
-          fontWeight: 600,
-          opacity: blocked ? 0.5 : 1,
-          cursor: blocked ? "not-allowed" : busy ? "default" : "pointer",
-        }}
+        style={{ opacity: blocked ? 0.5 : 1, cursor: blocked ? "not-allowed" : busy ? "default" : "pointer" }}
       >
         {busy ? busyLabel : label}
       </button>

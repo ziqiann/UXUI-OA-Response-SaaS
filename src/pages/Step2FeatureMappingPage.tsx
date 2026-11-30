@@ -392,7 +392,7 @@ export function Step2FeatureMappingPage() {
       />
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 32 }}>
-        <button onClick={() => navigate(`/workspaces/${workspaceId}/step1?readonly=1`)} style={{ padding: "10px 20px" }}>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate(`/workspaces/${workspaceId}/step1?readonly=1`)}>
           ← Previous Step
         </button>
         {!readonly && (

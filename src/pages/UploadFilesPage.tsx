@@ -229,10 +229,10 @@ export function UploadFilesPage() {
       {error && <p style={{ color: "var(--red)", marginTop: 20 }}>{error}</p>}
 
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32 }}>
-        <button disabled style={{ padding: "10px 20px" }}>
+        <button type="button" className="btn btn-secondary" disabled>
           ← Previous Step
         </button>
-        <button onClick={handleConfirm} disabled={busy} style={{ padding: "10px 20px", fontWeight: 600 }}>
+        <button type="button" className="btn btn-primary" onClick={handleConfirm} disabled={busy}>
           {busy ? "Uploading…" : "Confirm & Continue →"}
         </button>
       </div>

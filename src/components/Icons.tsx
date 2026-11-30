@@ -42,3 +42,23 @@ export function CheckIcon({ size = 14, color = "currentColor", style }: IconProp
     </svg>
   );
 }
+
+// Added 2026-11-30 (Step6 redesign) — used on Download buttons so the action reads as "get this file"
+// at a glance instead of relying on the word "Download" alone.
+export function DownloadIcon({ size = 16, color = "currentColor", style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0, ...style }} aria-hidden="true">
+      <path d="M12 16 7 11l1.4-1.45 2.6 2.6V4h2v8.15l2.6-2.6L17 11Zm-6 4q-.825 0-1.413-.588T4 18v-3h2v3h12v-3h2v3q0 .825-.588 1.413T18 20Z" />
+    </svg>
+  );
+}
+
+// Added 2026-11-30 (Step6 redesign) — the Generate & download card's file rows use this in place of a plain
+// "PDF" text badge, so each row reads as a document at a glance.
+export function DescriptionIcon({ size = 18, color = "currentColor", style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0, ...style }} aria-hidden="true">
+      <path d="M6 22q-.825 0-1.413-.588T4 20V4q0-.825.588-1.413T6 2h8l6 6v12q0 .825-.588 1.413T18 22Zm7-13V4H6v16h12V9ZM8 18h8v-2H8Zm0-4h8v-2H8Z" />
+    </svg>
+  );
+}
