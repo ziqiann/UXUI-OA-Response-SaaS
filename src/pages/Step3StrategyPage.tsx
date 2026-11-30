@@ -169,7 +169,7 @@ export function Step3StrategyPage() {
   if (!strategyResult) {
     return (
       <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-        <StepStepper currentStep="response-strategy" />
+        <StepStepper currentStep="response-strategy" workspaceId={workspaceId} />
         {readonly && <ReadOnlyBanner workspace={workspace} />}
         <p style={{ color: "var(--faint)", marginTop: 20 }}>
           Loading the strategy result… (or none found for this run — check the console for the raw objects array).
@@ -287,7 +287,7 @@ export function Step3StrategyPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
-      <StepStepper currentStep="response-strategy" />
+      <StepStepper currentStep="response-strategy" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <div>
         <h2 style={{ fontSize: 24, marginBottom: 4 }}>Response Strategy</h2>

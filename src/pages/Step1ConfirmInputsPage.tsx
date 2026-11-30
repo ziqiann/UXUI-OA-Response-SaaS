@@ -209,7 +209,7 @@ export function Step1ConfirmInputsPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1600, margin: "0 auto" }}>
-      <StepStepper currentStep="confirm-inputs" />
+      <StepStepper currentStep="confirm-inputs" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <h2 style={{ fontSize: 24 }}>Confirm Case Inputs</h2>
       <p style={{ color: "var(--muted)" }}>Four inputs feed every downstream step. Resolve any unresolved references, then continue.</p>

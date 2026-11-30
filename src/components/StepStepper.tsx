@@ -2,15 +2,17 @@
 // "Compliance Check" (see claimshield_claude_design_prompts_full_flow.md, "Shared design tokens"
 // section, for the full visual spec — this is the functional skeleton to style against it).
 import "./StepStepper.css";
+import type { KeyboardEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { CheckIcon } from "./Icons";
 
 export const PIPELINE_STEPS = [
-  { key: "confirm-inputs", label: "Confirm Inputs" },
-  { key: "feature-mapping", label: "Feature Mapping" },
-  { key: "response-strategy", label: "Response Strategy" },
-  { key: "amend-claims", label: "Amend Claims" },
-  { key: "three-step-test", label: "Three-Step-Test Argument" },
-  { key: "compliance-check", label: "Compliance Check" },
+  { key: "confirm-inputs", label: "Confirm Inputs", route: "step1" },
+  { key: "feature-mapping", label: "Feature Mapping", route: "step2" },
+  { key: "response-strategy", label: "Response Strategy", route: "step3" },
+  { key: "amend-claims", label: "Amend Claims", route: "step4" },
+  { key: "three-step-test", label: "Three-Step-Test Argument", route: "step5" },
+  { key: "compliance-check", label: "Compliance Check", route: "step6" },
 ] as const;
 
 export type PipelineStepKey = (typeof PIPELINE_STEPS)[number]["key"];
@@ -20,9 +22,15 @@ interface StepStepperProps {
   // own in PIPELINE_STEPS, so render it as a leading unnumbered item with all 6 pipeline steps upcoming.
   currentStep: PipelineStepKey | "upload";
   // Steps earlier than currentStep in PIPELINE_STEPS render as "completed"; later ones as "upcoming".
+  // Needed to make completed steps clickable (navigates to that step's own read-only view, same route the
+  // page's own "Previous Step" button already uses) — added 2026-12-01 per Daai's request. Omit it (e.g. on
+  // the pre-pipeline Upload Files screen, which has no workspace yet) and every step renders unclickable,
+  // same as before.
+  workspaceId?: string;
 }
 
-export function StepStepper({ currentStep }: StepStepperProps) {
+export function StepStepper({ currentStep, workspaceId }: StepStepperProps) {
+  const navigate = useNavigate();
   const currentIndex = currentStep === "upload" ? -1 : PIPELINE_STEPS.findIndex((s) => s.key === currentStep);
 
   return (
@@ -36,8 +44,27 @@ export function StepStepper({ currentStep }: StepStepperProps) {
       )}
       {PIPELINE_STEPS.map((step, i) => {
         const state = i < currentIndex ? "completed" : i === currentIndex ? "active" : "upcoming";
+        // Only a step the attorney has already been through is safe to jump back to — it has real data to
+        // show read-only. The active step is already here, and an upcoming one has nothing confirmed yet
+        // (its stage hasn't run), so neither is clickable.
+        const clickable = state === "completed" && !!workspaceId;
         return (
-          <div className="step-stepper__item" data-state={state} key={step.key}>
+          <div
+            className="step-stepper__item"
+            data-state={state}
+            data-clickable={clickable || undefined}
+            key={step.key}
+            {...(clickable
+              ? {
+                  role: "button",
+                  tabIndex: 0,
+                  onClick: () => navigate(`/workspaces/${workspaceId}/${step.route}?readonly=1`),
+                  onKeyDown: (e: KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") navigate(`/workspaces/${workspaceId}/${step.route}?readonly=1`);
+                  },
+                }
+              : {})}
+          >
             {/* Completed steps show a check instead of their number — at a glance this tells the attorney
                 how far through the 6-stage pipeline they are, not just which step is current (added
                 2026-11-30: previously every non-active circle looked the same outlined style, whether

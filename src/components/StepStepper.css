@@ -69,6 +69,30 @@
   color: var(--ink2);
 }
 
+/* Clickable (completed) steps jump back to that step's read-only view — added 2026-12-01. Hover/focus
+   feedback on the label + a ring on the circle gives the same "this does something" affordance a link
+   would, since the item itself isn't an <a>/<button> (it's a <div role="button"> so the circle+label+line
+   stay one flex item, not an inline button wrapping block-level children). */
+.step-stepper__item[data-clickable] {
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.step-stepper__item[data-clickable]:hover .step-stepper__label,
+.step-stepper__item[data-clickable]:focus-visible .step-stepper__label {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
+.step-stepper__item[data-clickable]:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.step-stepper__item[data-clickable]:hover .step-stepper__circle {
+  box-shadow: 0 0 0 3px var(--blue-ring);
+}
+
 .step-stepper__circle--dot {
   background: var(--ink);
   border-color: var(--ink);

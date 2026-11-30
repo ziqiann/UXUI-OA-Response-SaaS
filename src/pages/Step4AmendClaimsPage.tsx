@@ -119,7 +119,7 @@ export function Step4AmendClaimsPage() {
   if (!claimSet) {
     return (
       <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-        <StepStepper currentStep="amend-claims" />
+        <StepStepper currentStep="amend-claims" workspaceId={workspaceId} />
         {readonly && <ReadOnlyBanner workspace={workspace} />}
         <p style={{ color: "var(--faint)", marginTop: 20 }}>
           Loading the amended claim set… (or none found for this run — check the console for the raw objects array).
@@ -197,7 +197,7 @@ export function Step4AmendClaimsPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
-      <StepStepper currentStep="amend-claims" />
+      <StepStepper currentStep="amend-claims" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <div>
         <h2 style={{ fontSize: 24, marginBottom: 4 }}>Amend Claims</h2>

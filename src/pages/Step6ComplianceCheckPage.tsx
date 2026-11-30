@@ -170,7 +170,7 @@ export function Step6ComplianceCheckPage() {
   if (!doc || !summary) {
     return (
       <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-        <StepStepper currentStep="compliance-check" />
+        <StepStepper currentStep="compliance-check" workspaceId={workspaceId} />
         {readonly && <ReadOnlyBanner workspace={workspace} />}
         <p style={{ color: "var(--faint)", marginTop: 20 }}>
           Loading the response statement and OA summary… (or none found for this run — check the console for the
@@ -331,7 +331,7 @@ export function Step6ComplianceCheckPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
-      <StepStepper currentStep="compliance-check" />
+      <StepStepper currentStep="compliance-check" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <div>
         <h2 style={{ fontSize: 24, marginBottom: 4 }}>Compliance Check &amp; Output</h2>

@@ -97,7 +97,7 @@ export function Step5ArgumentPage() {
   if (originalUnits.length === 0) {
     return (
       <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-        <StepStepper currentStep="three-step-test" />
+        <StepStepper currentStep="three-step-test" workspaceId={workspaceId} />
         {readonly && <ReadOnlyBanner workspace={workspace} />}
         <p style={{ color: "var(--faint)", marginTop: 20 }}>
           Loading the arguments… (or none found for this run — check the console for the raw objects array).
@@ -150,7 +150,7 @@ export function Step5ArgumentPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
-      <StepStepper currentStep="three-step-test" />
+      <StepStepper currentStep="three-step-test" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <div>
         <h2 style={{ fontSize: 24, marginBottom: 4 }}>Three-Step-Test Argument</h2>

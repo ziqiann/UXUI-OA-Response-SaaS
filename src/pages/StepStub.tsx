@@ -8,7 +8,7 @@ export function StepStub({ step, title }: { step: PipelineStepKey; title: string
   const { workspaceId } = useParams<{ workspaceId: string }>();
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-      <StepStepper currentStep={step} />
+      <StepStepper currentStep={step} workspaceId={workspaceId} />
       <h2>{title}</h2>
       <p style={{ color: "var(--muted)" }}>
         Not built yet. Workspace: <code>{workspaceId}</code>

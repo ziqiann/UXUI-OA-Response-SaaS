@@ -177,7 +177,7 @@ export function Step2FeatureMappingPage() {
 
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto" }}>
-      <StepStepper currentStep="feature-mapping" />
+      <StepStepper currentStep="feature-mapping" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
       <h2 style={{ fontSize: 24, marginBottom: 4 }}>Feature-Level Mapping</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
