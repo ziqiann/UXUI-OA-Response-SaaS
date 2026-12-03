@@ -27,6 +27,33 @@
 // would be building on an assumption the backend doesn't support. Flagged to Daai in chat, not just here.
 // Likewise there's no "package all three into one file" endpoint — once the statement is generated, this
 // page just shows all three PDF downloads side by side rather than pretending to bundle them.
+//
+// 2026-12-03 — checked this page + IssueResolutionPanel against Daai's uploaded alignment doc, the
+// Agent6/review-card and auto-correction sections:
+//   - "原型审核卡应展示：受影响的权项／路径／段落、问题说明及依据、修改建议、当前处理状态" — ChecklistRow
+//     below already shows all four for each compliance check, from confirmed fields: bullets/quotes carry
+//     claim_number / argument_unit_id+step (location), basis_description/logic_closed_loop_description/
+//     clarity_description (problem + basis), action_required/minor_fix_advice/optimization_suggestion
+//     (suggested fix), and the Pass/Warning/Failed badge (status). No change needed.
+//   - "内部审核意见与正式意见陈述分区展示...前端不按关键词删改正文" — "Formal checks" (compliance_checklist)
+//     and "Supplementary content" (the actual statement sections) are already two separate cards; nothing
+//     here filters or rewrites doc.sections based on the checklist. No change needed.
+//   - The "一次修正、一次复核"/"正在修正"/"正在复核" auto-correction cycle (前端收尾对齐说明 §4 table 2): I
+//     looked for a dedicated correction/recheck endpoint in the backend repo available to me (workflow-
+//     service's WorkflowServiceImpl.java) and found none — INTEGRATION's gate is the same single approve()
+//     as every other stage (see the file's own `case MODIFICATION, DEBATE, INTEGRATION -> Map.of()`), with
+//     no special reprocess/retry path. The real mechanism already built — "Open fix step" below navigates to
+//     Step4/5, the attorney edits there, Confirm & Continue there re-runs the pipeline, and ProcessingPage
+//     (shared by every step) polls until a FRESH Step6 stage run lands with its own recomputed checklist —
+//     already covers "fix then recheck" structurally. ProcessingPage also already shows the backend's own
+//     display_summary rather than a hardcoded string, so whatever "正在修正"/"正在复核" copy the backend sets
+//     for that run shows up there for free. I did not add an inline "regenerate this check now" button inside
+//     this page, since no backend call exists for it — that would be building a button with nothing to wire
+//     it to. If Daai confirms a newer backend build actually added such an endpoint, this is the place to
+//     revisit, and the relevant source file should be re-read first (my checkout here only goes up to
+//     workflow-service/strategy-agent/parsing-agent/fact-verification-agent — no integration-agent module is
+//     present in it, so IntegrationStageHandler.java/ResponseBuilder.java themselves weren't re-readable this
+//     time; this page's existing field-level comments above are from the 2026-11-30 read that did have them).
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";

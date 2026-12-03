@@ -24,6 +24,20 @@
 // unified_feature_argument_statement — sent as an UPDATE ObjectChange per edited unit (full object, only
 // those fields differing). Adding/removing a distinguishing feature needs rerunning Agent 5 with feedback,
 // not editable here. decision_details is auto-filled by the backend for this gate when omitted, like Step4.
+//
+// 2026-12-03 — checked this page against Daai's uploaded alignment doc ("前端收尾对齐说明"), Agent5 row:
+//   - "区别特征组按返回数量完整显示，不设置最多4组" — already true below: `distinguishing_features.map(...)`
+//     renders every feature the backend returned, no slice/cap. No change needed.
+//   - "保留后端来源分类，不把...自行改成..." — source_category only ever renders via SOURCE_TONE, which is
+//     keyed off the confirmed two-value union ("examiner_retained"/"system_newly_formed"); no third/invented
+//     label is introduced anywhere. No change needed.
+//   - "保留八类反驳维度，但按适用结果显示，不要求每组勾选最低数量" — ArgumentDeployedWeapon is confirmed to
+//     have exactly 8 values; evidence_rebuttals already renders only the weapons actually deployed for that
+//     evidence (no all-8-checkbox UI, no minimum-count validation anywhere). No change needed.
+//   - "basis_note等依据说明可展开查看，与正式争辩文字区分" — WAS a plain textarea sitting directly under
+//     feature_text with no visual separation. Now wrapped in its own collapsible <details> (see
+//     BasisNoteField below), labeled "依据说明 (basis note)" and defaulting closed, so it reads as backing
+//     material you expand into, not a second line of the formal argument text above it.
 import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
@@ -378,14 +392,24 @@ function ArgumentUnitCard({
                 rows={2}
                 style={{ ...textareaStyle, fontWeight: 600 }}
               />
-              <textarea
-                value={feature.basis_note}
-                onChange={(e) => !readonly && setFeature(feature.feature_id, { basis_note: e.target.value })}
-                disabled={readonly}
-                rows={1}
-                placeholder="Basis note"
-                style={{ ...textareaStyle, marginTop: 6, fontSize: 12, color: "var(--ink2)" }}
-              />
+              <details className="ui-details" style={{ marginTop: 6 }}>
+                <summary>
+                  <span className="ui-details__title-text" style={{ flex: 1, fontSize: 11.5, color: "var(--faint)" }}>
+                    依据说明 (basis note)
+                  </span>
+                  <span className="ui-details__chevron" aria-hidden="true" />
+                </summary>
+                <div className="ui-details__body">
+                  <textarea
+                    value={feature.basis_note}
+                    onChange={(e) => !readonly && setFeature(feature.feature_id, { basis_note: e.target.value })}
+                    disabled={readonly}
+                    rows={2}
+                    placeholder="Basis note"
+                    style={{ ...textareaStyle, fontSize: 12, color: "var(--ink2)" }}
+                  />
+                </div>
+              </details>
 
               {problem && (
                 <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
