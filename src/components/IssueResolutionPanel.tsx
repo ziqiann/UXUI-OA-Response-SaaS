@@ -6,6 +6,19 @@
 // what the attorney picks here and send it alongside the approve decision, or every stage that raises an
 // issue (we've now seen Agent 2 do it; Agent 3's StrategyBuilder.java issue() does the same) will silently
 // 409 on first Confirm & Continue.
+//
+// 2026-12-03 — checked against Daai's alignment doc, §5 "确认操作与完成状态不能混用":
+//   - "'接受风险继续'与'修正后复核通过'须分别显示...不把它变成绿色的'已修复'" — STATUS_SELECTED_STYLE below
+//     already gives accepted_risk its own amber styling, distinct from resolved's green; they were never the
+//     same color. "Resolved" here is also honestly labeled (not "passed"/"已修复") — it's the attorney's own
+//     attestation, sent to the backend as-is (RESOLUTION_ACTIONS: resolved->accept, accepted_risk->
+//     accept_risk, dismissed->reject in WorkflowServiceImpl.java); it's a genuinely different object
+//     (IssueBody.status) from Step6's compliance_checklist check.status ("passed"/"warning"/"failed", the
+//     backend's own machine re-check), and the two are never conflated or shown as the same badge anywhere.
+//     No change needed.
+//   - "'采用系统推荐'...二者都不等于审核问题已修复" — picking a resolution status here only ever changes
+//     this Issue's own status; nothing here or in any step page auto-flips a compliance_checklist check or
+//     another Issue to "resolved"/"passed" as a side effect of answering a different one. No change needed.
 import { CheckCircleIcon } from "./Icons";
 import type { IssueBody } from "../types/workspace";
 

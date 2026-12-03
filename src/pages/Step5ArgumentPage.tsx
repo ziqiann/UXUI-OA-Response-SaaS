@@ -342,6 +342,15 @@ function ArgumentUnitCard({
           ))}
         </div>
       )}
+      {/* audit_result is computed by the backend from the last SAVED version of this unit — editing the
+          textareas below only changes local state until Confirm & Continue. Per the alignment doc's "编辑前
+          的'已通过'标记不能继续代表编辑后的内容", say so explicitly rather than letting a stale pass/alert
+          state silently sit next to text the attorney just changed. */}
+      {edited && (
+        <p style={{ marginTop: 8, fontSize: 11, color: "var(--faint)", fontStyle: "italic" }}>
+          The alert state above reflects the last saved version — it won't update until you Confirm &amp; Continue.
+        </p>
+      )}
 
       <div style={{ marginTop: 14 }}>
         <label style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4 }}>

@@ -213,10 +213,16 @@ export function Step4AmendClaimsPage() {
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
       <StepStepper currentStep="amend-claims" workspaceId={workspaceId} />
       {readonly && <ReadOnlyBanner workspace={workspace} />}
-      <div>
-        <h2 style={{ fontSize: 24, marginBottom: 4 }}>Amend Claims</h2>
-        <p style={{ color: "var(--muted)", marginTop: 0 }}>{claimSet.version_description}</p>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <h2 style={{ fontSize: 24, margin: 0 }}>Amend Claims</h2>
+        {/* claim_set.status is a confirmed real field ("draft" | "user_confirmed") — shown so the tracked/
+            clean exports below are never mistaken for a finalized version when nothing has been confirmed
+            yet, per the alignment doc's "预览或下载草稿若已支持，仍应清楚标明其状态". */}
+        <Pill tone={claimSet.status === "user_confirmed" ? "green" : "amber"}>
+          {claimSet.status === "user_confirmed" ? "Confirmed" : "Draft"}
+        </Pill>
       </div>
+      <p style={{ color: "var(--muted)", margin: 0 }}>{claimSet.version_description}</p>
 
       <IssueResolutionPanel
         issues={issues}

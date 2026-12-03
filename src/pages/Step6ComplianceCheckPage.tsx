@@ -54,6 +54,15 @@
 //     workflow-service/strategy-agent/parsing-agent/fact-verification-agent — no integration-agent module is
 //     present in it, so IntegrationStageHandler.java/ResponseBuilder.java themselves weren't re-readable this
 //     time; this page's existing field-level comments above are from the 2026-11-30 read that did have them).
+//
+// Same pass, §5 "确认操作与完成状态不能混用": found and fixed a real bug — a SupplementarySection's
+// "Confirmed" flag used to stay true forever once clicked, even if the attorney kept editing that section's
+// text afterward, so the green "Confirmed" badge could describe content nobody had actually confirmed. Each
+// setter (setAmendmentsText/setOtherClaimsSummaryText/setOtherClaimsMode/setPartEText) now calls unconfirm()
+// on its own section first, so "Confirmed" only ever means "confirmed as it reads right now" — matching
+// "编辑前的'已通过'标记不能继续代表编辑后的内容". Also added claim_set.status ("draft"|"user_confirmed", a
+// confirmed real field) as a visible Pill on Step4's header, so a tracked/clean export downloaded before
+// confirming is never mistaken for a finalized version.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
@@ -260,10 +269,21 @@ export function Step6ComplianceCheckPage() {
   const isDocEdited = JSON.stringify(doc) !== JSON.stringify(originalDoc);
   const isSummaryEdited = JSON.stringify(summary) !== JSON.stringify(originalSummary);
 
+  // Per the alignment doc's "编辑前的'已通过'标记不能继续代表编辑后的内容" — previously a section's
+  // "Confirmed" state (confirmedSections) stayed true forever once clicked, even if the attorney kept
+  // editing its text afterward, so the green "Confirmed" badge could sit next to content nobody actually
+  // confirmed. Each setter below now also clears that section's confirmed flag on its own edit, so
+  // "Confirmed" only ever describes the text as it reads right now, and re-confirming is genuinely required
+  // (not just suggested by the "re-confirm after editing" caption) before Done unlocks again.
+  function unconfirm(key: "amendments" | "other_claims" | "part_e") {
+    setConfirmedSections((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
+  }
+
   function amendmentsText(): string {
     return doc!.sections.find((s) => s.section === "amendments")?.text ?? "";
   }
   function setAmendmentsText(text: string) {
+    unconfirm("amendments");
     setDoc((prev) => {
       if (!prev) return prev;
       const sections = prev.sections.map((s) => (s.section === "amendments" ? { ...s, text } : s));
@@ -271,6 +291,7 @@ export function Step6ComplianceCheckPage() {
     });
   }
   function setOtherClaimsSummaryText(value: string) {
+    unconfirm("other_claims");
     setDoc((prev) => {
       if (!prev) return prev;
       const key = prev.other_claims_reasoning.mode === "standard_summary" ? "standard_summary_text" : "selected_detailed_text";
@@ -278,9 +299,11 @@ export function Step6ComplianceCheckPage() {
     });
   }
   function setOtherClaimsMode(mode: "standard_summary" | "selected_detailed") {
+    unconfirm("other_claims");
     setDoc((prev) => (prev ? { ...prev, other_claims_reasoning: { ...prev.other_claims_reasoning, mode } } : prev));
   }
   function setPartEText(rebuttal_statement: string) {
+    unconfirm("part_e");
     setDoc((prev) => (prev ? { ...prev, part_e_response: { ...prev.part_e_response, rebuttal_statement } } : prev));
   }
 
@@ -706,7 +729,9 @@ function SupplementarySection({
           >
             {confirmed && <CheckCircleIcon size={13} />} {confirmed ? "Confirmed" : "Confirm this section"}
           </button>
-          <span style={{ fontSize: 11, color: "var(--faint)" }}>Editable in place — re-confirm after editing.</span>
+          <span style={{ fontSize: 11, color: "var(--faint)" }}>
+            Editable in place — editing this section clears its confirmation; re-confirm before Done.
+          </span>
         </div>
       )}
     </div>
