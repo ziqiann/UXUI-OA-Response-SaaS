@@ -14,6 +14,20 @@
 //     source's own words and, when the model reworded them, what they actually became in the claim).
 //   - The claim_mapping (what became of every ORIGINAL claim — folded, amended, renumbered, unchanged).
 //
+// 2026-12-03 — per Daai's uploaded alignment doc ("前端收尾对齐说明"), Agent4 row: each ClaimCard now also
+// shows (a) old→new numbering inline (ClaimAmendment.original_claim_number vs. claim.claim_number, only when
+// they differ), and (b) each added[] item as two separate lines — the source's own verbatim words (`text`)
+// and, only when the model reworded them, what actually got inserted (`inserted_text`) — labeled "部分内容"
+// (a portion) rather than naming the bare source, so picking one excerpt doesn't read as the whole source
+// claim/paragraph being merged in wholesale. Both fields were already confirmed 2026-11-25 (see
+// ClaimAmendmentAddedItem in types/workspace.ts) — this is a display change only, no new backend confirmation
+// needed. NOT changed: the "edit claim_text, Confirm & Continue re-syncs both panes" flow already matches the
+// doc's "用户编辑后须保存到后端并同步两栏，不能仅修改浏览器内的预览" — editing a claim here only updates local
+// `editedText` (never the marked/clean panes above, which stay untouched previews of the last-saved claim set);
+// the panes only change once the edit is posted via the MODIFICATION gate below and the page reloads against
+// the new result. There's no confirmed backend contract for live-resyncing those two panes without a save
+// round-trip, so that's intentionally left alone rather than faked client-side.
+//
 // Gate (confirmed from workflow-service's TextCorrections.java MODIFICATION Gate + the README): "the
 // attorney adjusts the claims in the editor before confirming" — claim_text only, one UPDATE ObjectChange
 // per edited claim (full Claim object, only claim_text differing — anything else differing is rejected).
@@ -388,10 +402,23 @@ function ClaimCard({
   readonly: boolean;
   onChangeText: (text: string) => void;
 }) {
+  // Old→new numbering, right on the card — per the alignment doc's "修改摘要显示...新旧编号" (the summary
+  // must show old/new numbering, not bury it in the separate claim_mapping accordion below). original_claim_number
+  // is a confirmed ClaimAmendment field ("this claim's number before renumbering") — only shown when it actually
+  // changed, so an untouched claim doesn't get a pointless "(was 3)" next to "3".
+  const renumbered = claim.amendment.original_claim_number !== claim.claim_number;
+
   return (
     <div className="ui-card" style={{ padding: 16, borderColor: edited ? "var(--blue)" : undefined }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <span style={{ fontSize: 14, fontWeight: 700 }}>权利要求{claim.claim_number}</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>
+          权利要求{claim.claim_number}
+          {renumbered && (
+            <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--faint)", marginLeft: 6 }}>
+              （原权{claim.amendment.original_claim_number}）
+            </span>
+          )}
+        </span>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {edited && <Pill tone="blue">Edited</Pill>}
           <Pill tone={CHANGE_TONE[claim.amendment.change]}>{CHANGE_LABEL[claim.amendment.change]}</Pill>
@@ -420,22 +447,43 @@ function ClaimCard({
         }}
       />
       {claim.amendment.added.length > 0 && (
-        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
           <span style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4 }}>
             Added into this claim
           </span>
-          {claim.amendment.added.map((item, i) => (
-            <div
-              key={item.source_id + i}
-              style={{ fontSize: 12, color: "var(--ink2)", background: "var(--surface)", borderLeft: "2px solid var(--rule)", padding: "6px 10px", borderRadius: "0 6px 6px 0" }}
-            >
-              <span style={{ fontFamily: "var(--mono)", fontWeight: 700, color: "var(--blue)" }}>
-                {item.source_type === "dependent_claim" ? `权利要求${item.claim_number}` : `说明书【${item.paragraph_number}】段`}
-              </span>
-              {" — "}
-              {item.inserted_text ?? item.text}
-            </div>
-          ))}
+          {/* Per the alignment doc: "来源引文与实际新增文字分开...选一条分支不等于并入整项" — each added item is one
+              excerpt pulled from its source, not the whole source claim/paragraph folded in verbatim, so the label
+              says "部分内容" (a portion) rather than naming the bare source as if it were merged wholesale. `text`
+              (the source's own words, verbatim) and `inserted_text` (what it actually became, only present when it
+              differs — e.g. normalized phrasing) are two separate confirmed fields; shown as two separate lines
+              rather than collapsing to whichever one exists, per "允许保持技术含义的规范化表达，不要求逐字粘贴说明书"
+              (a reworded-but-equivalent insertion is fine — it just has to stay visibly distinguished from the
+              original quote, not silently replace it). */}
+          {claim.amendment.added.map((item, i) => {
+            const reworded = item.inserted_text != null && item.inserted_text !== item.text;
+            return (
+              <div
+                key={item.source_id + i}
+                style={{ fontSize: 12, color: "var(--ink2)", background: "var(--surface)", borderLeft: "2px solid var(--rule)", padding: "8px 10px", borderRadius: "0 6px 6px 0" }}
+              >
+                <div>
+                  <span style={{ fontFamily: "var(--mono)", fontWeight: 700, color: "var(--blue)" }}>
+                    {item.source_type === "dependent_claim" ? `权利要求${item.claim_number}的部分内容` : `说明书【${item.paragraph_number}】段的部分内容`}
+                  </span>
+                </div>
+                <div style={{ marginTop: 4 }}>
+                  <span style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>来源引文</span>
+                  <div style={{ marginTop: 1 }}>{item.text}</div>
+                </div>
+                {reworded && (
+                  <div style={{ marginTop: 5 }}>
+                    <span style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>实际新增文字（规范化表达）</span>
+                    <div style={{ marginTop: 1, color: "var(--ink)" }}>{item.inserted_text}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
