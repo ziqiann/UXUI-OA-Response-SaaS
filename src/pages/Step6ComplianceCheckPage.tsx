@@ -63,6 +63,35 @@
 // "编辑前的'已通过'标记不能继续代表编辑后的内容". Also added claim_set.status ("draft"|"user_confirmed", a
 // confirmed real field) as a visible Pill on Step4's header, so a tracked/clean export downloaded before
 // confirming is never mistaken for a finalized version.
+//
+// 2026-12-03, later same day — §6 "最终文件与OA摘要":
+//   - "三份文件使用同一最终版本...文件格式及下载能力按后端实际提供的接口显示，不将PDF标成Word" — already
+//     true (see the "PDF exports" paragraph above from the original 2026-11-30 read); all three downloads
+//     re-fetch fresh from the backend on each click (fetchExportPdf), nothing caches an old blob URL across
+//     stage runs. No change needed.
+//   - "正式正文与内部信息分开...不要由前端另拼模板结论，也不要把审核提示...追加到提交正文" — statement.pdf is
+//     fetched whole from the backend (ResponseExports.java), never assembled or edited client-side; nothing
+//     here appends checklist/audit text into doc.sections. No change needed.
+//   - "比较基准必须清楚...页面显示后端提供的版本标识和编号映射" — claim_set.version_label (confirmed field)
+//     wasn't shown anywhere before; added next to the Draft/Confirmed pill on Step4's header and next to
+//     "Final claims being submitted" below, so the draft claim set and this stage's final_for_response one
+//     are never visually interchangeable — each carries the backend's own version identifier, not an
+//     inferred one.
+//   - "OA摘要保存重要业务信息...显示...重要修改、关键争辩立场...已采用与仅作储备分别表达" — the OA-summary
+//     accordion below used to render only summary_text (free text), leaving OaSummaryBody's structured
+//     fields (examiner_position_summaries, submitted_arguments, adopted_amendments, reserved_features)
+//     completely unused. Now shown as a read-only recap above the editable summary_text: examiner positions
+//     and submitted arguments render their own confirmed human-readable text fields; adopted_amendments and
+//     reserved_features (no readable text fields of their own, just object ids) are shown as counts rather
+//     than guessed per-claim labels — reserved_features is confirmed to always be 0 at this stage (a later
+//     OA round's examiner response populates it, not this one), shown with that explained rather than hidden,
+//     so "adopted" vs "reserved" reads as two genuinely different buckets rather than one that's just missing.
+//   - NOT done: "在Case Management的History及Agent1的Prior Response Summary中显示" — CaseManagementPage.tsx
+//     is still a placeholder (its own header comment: no "list my cases" endpoint confirmed yet), and Step1
+//     has no "Prior Response Summary" section at all. Building either is a materially bigger task than this
+//     pass — it needs its own backend-endpoint check (does a list/history endpoint exist now?) before any UI
+//     gets built, per the project's "confirm from real source before building" rule. Flagged to Daai in chat
+//     rather than guessed at here.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
@@ -571,6 +600,12 @@ export function Step6ComplianceCheckPage() {
           <summary>
             <span className="ui-details__title-text" style={{ flex: 1 }}>
               Final claims being submitted
+              {/* version_label (confirmed field) — this is specifically the "final_for_response" claim set,
+                  not Step4's draft one, so the label makes that distinction visible per §6's "比较基准必须
+                  清楚" rather than leaving two differently-scoped claim sets looking interchangeable. */}
+              <span style={{ fontFamily: "var(--mono)", fontWeight: 400, fontSize: 11.5, color: "var(--faint)", marginLeft: 8 }}>
+                {claimSet.version_label}
+              </span>
             </span>
             <span className="ui-details__chevron" aria-hidden="true" />
           </summary>
@@ -590,6 +625,66 @@ export function Step6ComplianceCheckPage() {
           <span className="ui-details__chevron" aria-hidden="true" />
         </summary>
         <div className="ui-details__body">
+          {/* Structured recap, per the alignment doc's §6 "OA摘要保存重要业务信息...显示...重要修改、关键
+              争辩立场...已采用与仅作储备分别表达" — previously this accordion showed only summary_text (free
+              text), leaving all of OaSummaryBody's own structured fields unused. These four groups are read
+              straight from confirmed fields (none of this is invented): examiner_position_summaries already
+              carries a human-written `summary` string per route; submitted_arguments flattens its own
+              feature/problem text (no claim-number lookup needed, since Step6 doesn't load claim objects);
+              adopted_amendments and reserved_features have no readable text fields of their own (just object
+              ids), so those two are shown as counts rather than guessed-at per-claim labels. reserved_features
+              is confirmed to always be empty at this stage (ResponseBuilder.summary() leaves it for a LATER
+              round's examiner response to populate) — shown as "0" with that explained, not hidden, so
+              "adopted" and "reserved" visibly read as two different buckets even before the second one is
+              ever populated. */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 12 }}>
+            {summary.examiner_position_summaries.length > 0 && (
+              <div>
+                <span style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                  Key examiner positions ({summary.examiner_position_summaries.length})
+                </span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                  {summary.examiner_position_summaries.map((p, i) => (
+                    <div key={p.route_id + i} style={{ fontSize: 12, color: "var(--ink2)", background: "var(--surface)", borderRadius: 6, padding: "6px 10px" }}>
+                      <span style={{ fontFamily: "var(--mono)", fontWeight: 700, color: "var(--blue)" }}>{p.route_id}</span> — {p.summary}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {summary.submitted_arguments.length > 0 && (
+              <div>
+                <span style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                  Submitted arguments ({summary.submitted_arguments.length})
+                </span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                  {summary.submitted_arguments.map((a, i) => (
+                    <div key={a.argument_unit_id + i} style={{ fontSize: 12, color: "var(--ink2)", background: "var(--surface)", borderRadius: 6, padding: "6px 10px" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 3 }}>
+                        <span style={{ fontFamily: "var(--mono)", fontWeight: 700, color: "var(--blue)" }}>{a.route_id}</span>
+                        <Pill tone={a.examiner_problem === "rebut_examiner_issue" ? "blue" : "amber"}>
+                          {a.examiner_problem === "rebut_examiner_issue" ? "Rebutted" : "Adopted the examiner's issue"}
+                        </Pill>
+                      </div>
+                      {a.distinguishing_features.length > 0 && <div>Features: {a.distinguishing_features.join("; ")}</div>}
+                      {a.technical_problems.length > 0 && <div>Problems solved: {a.technical_problems.join("; ")}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, color: "var(--ink2)" }}>
+                <strong>{summary.adopted_amendments.length}</strong> adopted amendment(s) carried into the final claim set
+              </span>
+              <span style={{ fontSize: 12, color: "var(--faint)" }} title="Populated once a later OA round's examiner response comes back — always empty at this stage.">
+                <strong>{summary.reserved_features.length}</strong> feature(s) reserved for a later round
+              </span>
+            </div>
+          </div>
+          <label style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>
+            Summary text (editable)
+          </label>
           <ScrollableTextarea
             value={summary.summary_text}
             onChange={(t) => setSummary((prev) => (prev ? { ...prev, summary_text: t } : prev))}

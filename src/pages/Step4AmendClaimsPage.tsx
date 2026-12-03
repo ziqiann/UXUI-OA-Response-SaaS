@@ -221,6 +221,11 @@ export function Step4AmendClaimsPage() {
         <Pill tone={claimSet.status === "user_confirmed" ? "green" : "amber"}>
           {claimSet.status === "user_confirmed" ? "Confirmed" : "Draft"}
         </Pill>
+        {/* version_label is the backend's own version identifier (confirmed field) — shown per the alignment
+            doc's §6 "比较基准必须清楚...页面显示后端提供的版本标识和编号映射，不能...只按文件名或显示顺序
+            认定版本": this claim set's identity should come from the backend's own label, not from "whatever
+            is currently on screen". */}
+        <span style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--faint)" }}>{claimSet.version_label}</span>
       </div>
       <p style={{ color: "var(--muted)", margin: 0 }}>{claimSet.version_description}</p>
 
