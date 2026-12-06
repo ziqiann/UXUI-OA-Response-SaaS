@@ -278,8 +278,24 @@ export function Step6ComplianceCheckPage() {
   // the two CLAIM_ISSUES types Agent 4 auto-corrects, and its file header says confirming Agent 6 with such
   // an Issue still open starts the correction pass (Agent 4 rewords the claims, Agent 5 realigns the
   // arguments, Agent 6 rechecks once) INSTEAD of requiring the attorney to fix anything by hand first.
+  //
+  // 2026-12-06 (same day, second pass at this) — Daai actually ran this: the pass ran, Agent 6's recheck
+  // still found the same problem, and the page kept showing the "will be corrected automatically" note and
+  // leaving Done unblocked, as if clicking it again would start a second pass. It would not have: the real
+  // backend NEVER starts a second correction pass (CorrectionPass.java's own doc comment: "That recheck is
+  // the end of it... no second pass starts"; WorkflowServiceImpl.correctionsNeeded() explicitly refuses to
+  // start one when the current run is itself already part of a correction chain). The gap: StageRun carries
+  // no field here that says "this run is a correction/recheck run" (confirmed — see StageRun's own fields,
+  // no task_scope), so this page can't ask the backend directly. What IS readable: when the recheck still
+  // finds the issue, WorkflowServiceImpl.closeCorrection() reopens that SAME Issue object (not a new one)
+  // and appends this exact, stable literal to its description: " (Still found after the correction pass's
+  // recheck: not resolved.)" — that string is the one signal this page has that this specific Issue already
+  // went through its one correction attempt and is not eligible for another. Matched as a literal substring,
+  // not re-derived or guessed at.
+  const CORRECTION_EXHAUSTED_MARKER = "Still found after the correction pass's recheck: not resolved.";
   const article33Issue = issues.find((i) => i.issue_type === "amendment_beyond_scope");
-  const article33AutoCorrects = !!article33Issue && autoCorrectedIds.has(article33Issue.issue_id);
+  const article33AlreadyAttempted = !!article33Issue?.description.includes(CORRECTION_EXHAUSTED_MARKER);
+  const article33AutoCorrects = !!article33Issue && autoCorrectedIds.has(article33Issue.issue_id) && !article33AlreadyAttempted;
 
   const checks: Array<{
     key: string;
@@ -291,6 +307,7 @@ export function Step6ComplianceCheckPage() {
     action: string | null;
     fixStep?: string;
     autoCorrectNote?: string;
+    manualFixNote?: string;
   }> = [
     {
       key: "article_33",
@@ -304,6 +321,10 @@ export function Step6ComplianceCheckPage() {
       autoCorrectNote:
         checklist.article_33_check.status === "failed" && article33AutoCorrects
           ? "This will be corrected automatically — clicking Done below starts one automatic pass (Agent 4 rewords the claims, Agent 5 realigns the arguments, Agent 6 rechecks once) instead of requiring a manual fix first."
+          : undefined,
+      manualFixNote:
+        checklist.article_33_check.status === "failed" && article33AlreadyAttempted
+          ? "The automatic correction pass already ran once for this and Agent 6's recheck still found the same problem — the backend won't start a second pass. This needs a manual fix now: open Step 4 and revise the amendment's wording (or the strategy behind it, back at Step 3) so it tracks the original disclosure more closely."
           : undefined,
     },
     {
@@ -844,6 +865,7 @@ function ChecklistRow({
   bullets,
   action,
   autoCorrectNote,
+  manualFixNote,
   onOpenFixStep,
 }: {
   title: string;
@@ -854,6 +876,7 @@ function ChecklistRow({
   action: string | null;
   fixStep?: string;
   autoCorrectNote?: string;
+  manualFixNote?: string;
   onOpenFixStep: () => void;
 }) {
   const status = check.status as CheckStatus;
@@ -909,6 +932,11 @@ function ChecklistRow({
         {autoCorrectNote && (
           <p style={{ fontSize: 12, color: "var(--blue)", background: "var(--blue-soft)", borderRadius: 6, padding: "8px 10px", margin: 0 }}>
             ⟳ {autoCorrectNote}
+          </p>
+        )}
+        {manualFixNote && (
+          <p style={{ fontSize: 12, color: STATUS_COLOR[status], background: STATUS_BG[status], borderRadius: 6, padding: "8px 10px", margin: 0 }}>
+            ⚠ {manualFixNote}
           </p>
         )}
         {status !== "passed" && (
