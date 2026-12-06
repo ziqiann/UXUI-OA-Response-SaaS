@@ -271,6 +271,16 @@ export function Step6ComplianceCheckPage() {
   const appliedCorrections = doc.final_assembly.applied_corrections;
 
   const checklist = doc.compliance_checklist;
+  // 2026-12-06 — a failed article_33_check always produces exactly one Issue of issue_type
+  // "amendment_beyond_scope" (ResponseBuilder.auditIssues(), confirmed), whose top-level `handling` is
+  // "correction_needed" whenever any of its findings is (that Issue's own code takes correction_needed over
+  // confirmation_needed over suggestion). CorrectionPass.java confirms "amendment_beyond_scope" is one of
+  // the two CLAIM_ISSUES types Agent 4 auto-corrects, and its file header says confirming Agent 6 with such
+  // an Issue still open starts the correction pass (Agent 4 rewords the claims, Agent 5 realigns the
+  // arguments, Agent 6 rechecks once) INSTEAD of requiring the attorney to fix anything by hand first.
+  const article33Issue = issues.find((i) => i.issue_type === "amendment_beyond_scope");
+  const article33AutoCorrects = !!article33Issue && autoCorrectedIds.has(article33Issue.issue_id);
+
   const checks: Array<{
     key: string;
     title: string;
@@ -280,6 +290,7 @@ export function Step6ComplianceCheckPage() {
     bullets?: string[];
     action: string | null;
     fixStep?: string;
+    autoCorrectNote?: string;
   }> = [
     {
       key: "article_33",
@@ -290,6 +301,10 @@ export function Step6ComplianceCheckPage() {
       bullets: [...checklist.article_33_check.unsupported_features, ...checklist.article_33_check.unclear_features],
       action: checklist.article_33_check.action_required,
       fixStep: "step4",
+      autoCorrectNote:
+        checklist.article_33_check.status === "failed" && article33AutoCorrects
+          ? "This will be corrected automatically — clicking Done below starts one automatic pass (Agent 4 rewords the claims, Agent 5 realigns the arguments, Agent 6 rechecks once) instead of requiring a manual fix first."
+          : undefined,
     },
     {
       key: "article_26_4",
@@ -311,7 +326,17 @@ export function Step6ComplianceCheckPage() {
     },
   ];
   const passingCount = checks.filter((c) => c.check.status === "passed").length;
+  // A "failed" status can currently only come from article_33_check (ResponseBuilder.checklist(), confirmed
+  // 2026-12-06: article_26_4_check and three_step_logic_check only ever reach "passed"/"warning", never
+  // "failed" — their statuses are literally built with `defects.isEmpty() ? "passed" : "warning"` and
+  // `warning || flaws.size() > 0 ? "warning" : "passed"`).
   const anyFailed = checks.some((c) => c.check.status === "failed");
+  // 2026-12-06 — Daai hit a real "Added matter" FAILED check that should have been auto-correctable (see
+  // article33Issue/article33AutoCorrects above). Blocking Done unconditionally on `anyFailed` (as this used
+  // to) never let the attorney reach the confirm action that triggers the backend's own correction pass —
+  // this mirrors the same autoCorrectedIds carve-out IssueResolutionPanel/hasUnansweredRequiredIssues
+  // already give other correction_needed Issues; it was just missing here for the checklist's own status.
+  const blockingFailure = anyFailed && !(checklist.article_33_check.status === "failed" && article33AutoCorrects);
 
   const allSectionsConfirmed = confirmedSections.amendments && confirmedSections.other_claims && confirmedSections.part_e;
   const statementBlockedReason = anyFailed
@@ -431,7 +456,7 @@ export function Step6ComplianceCheckPage() {
     }
   }
 
-  const doneBlockedReason = anyFailed
+  const doneBlockedReason = blockingFailure
     ? "A compliance check above is failing — fix it before this round can be submitted."
     : !allSectionsConfirmed
       ? "Confirm all 3 supplementary sections above before finishing."
@@ -818,6 +843,7 @@ function ChecklistRow({
   quotes,
   bullets,
   action,
+  autoCorrectNote,
   onOpenFixStep,
 }: {
   title: string;
@@ -827,6 +853,7 @@ function ChecklistRow({
   bullets?: string[];
   action: string | null;
   fixStep?: string;
+  autoCorrectNote?: string;
   onOpenFixStep: () => void;
 }) {
   const status = check.status as CheckStatus;
@@ -879,6 +906,11 @@ function ChecklistRow({
           </div>
         )}
         {action && <p style={{ fontSize: 12.5, color: STATUS_COLOR[status], margin: 0, fontWeight: 600 }}>{action}</p>}
+        {autoCorrectNote && (
+          <p style={{ fontSize: 12, color: "var(--blue)", background: "var(--blue-soft)", borderRadius: 6, padding: "8px 10px", margin: 0 }}>
+            ⟳ {autoCorrectNote}
+          </p>
+        )}
         {status !== "passed" && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenFixStep} style={{ alignSelf: "flex-start" }}>
             Open fix step
