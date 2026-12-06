@@ -281,32 +281,50 @@ export function Step1ConfirmInputsPage() {
           </div>
         </section>
 
-        {/* Cited references */}
+        {/* Cited references — per Daai's uploaded alignment doc, §3 Agent1 row: "证据名称可打开对应原文...
+            按后端提供的文件和页码定位" (clicking an evidence name should open its original text, located by
+            the backend's own file+page). ParsingEvidence.citation ({ file_label, page_start, page_end,
+            quoted_text }) is a confirmed real field — Step2's Office Action Body viewer already reads the
+            exact same field off this exact same examination.evidence array, this page just never rendered
+            it. Each reference is now a <details> the attorney can open to its quoted passage + page, instead
+            of only showing the bare label with a disabled "Re-upload" button. */}
         <section style={{ border: "1px solid var(--rule)", borderRadius: 8, padding: 20 }}>
           <h3>Cited references (parsed)</h3>
           {evidence.length === 0 && <p style={{ color: "var(--faint)", fontSize: 13 }}>No cited evidence parsed yet — check the console.</p>}
-          {evidence.map((ev, i) => (
-            <div
-              key={i}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                border: "1px solid var(--rule)",
-                borderRadius: 8,
-                padding: 10,
-                marginTop: 8,
-              }}
-            >
-              <span>
-                {ev.examiner_label ?? "Evidence"} {ev.document_identifier ?? ev.title ?? ""}
-              </span>
-              {/* No confirmed "replace this cited reference's file" endpoint yet — disabled until one exists. */}
-              <button disabled title="Not wired up yet — no confirmed re-upload endpoint for a single cited reference">
-                Re-upload
-              </button>
-            </div>
-          ))}
+          {evidence.map((ev, i) => {
+            const pageRange =
+              ev.citation.page_start === ev.citation.page_end
+                ? `p.${ev.citation.page_start}`
+                : `pp.${ev.citation.page_start}–${ev.citation.page_end}`;
+            return (
+              <details key={i} className="ui-details" style={{ marginTop: 8 }}>
+                <summary>
+                  <span className="ui-details__title-text" style={{ flex: 1 }}>
+                    {ev.examiner_label ?? "Evidence"} {ev.document_identifier ?? ev.title ?? ""}
+                  </span>
+                  {/* No confirmed "replace this cited reference's file" endpoint yet — disabled until one
+                      exists, kept out of the <summary> toggle so clicking it doesn't also open/close. */}
+                  <button
+                    disabled
+                    onClick={(e) => e.stopPropagation()}
+                    title="Not wired up yet — no confirmed re-upload endpoint for a single cited reference"
+                    style={{ marginRight: 8 }}
+                  >
+                    Re-upload
+                  </button>
+                  <span className="ui-details__chevron" aria-hidden="true" />
+                </summary>
+                <div className="ui-details__body">
+                  <div style={{ background: "var(--surface)", border: "1px solid var(--rule2)", borderRadius: 8, padding: "12px 14px", fontSize: 13, color: "var(--ink2)", lineHeight: 1.8, whiteSpace: "pre-line" }}>
+                    <span style={{ fontFamily: "var(--mono)", fontSize: 10.5, color: "var(--muted)", marginBottom: 6, display: "block" }}>
+                      {ev.citation.file_label}, {pageRange}
+                    </span>
+                    {ev.citation.quoted_text || "(No quoted passage captured for this reference.)"}
+                  </div>
+                </div>
+              </details>
+            );
+          })}
         </section>
 
         {/* Office Action Body */}

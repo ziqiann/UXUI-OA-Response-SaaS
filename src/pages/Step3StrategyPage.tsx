@@ -693,6 +693,13 @@ function StrategyCard({
         {entry.is_recommended && <Pill tone="amber">◆ AI recommended</Pill>}
       </div>
       <div style={{ fontWeight: 700, fontSize: 16, margin: "8px 0 12px 0" }}>{entry.strategy_name}</div>
+      {/* Labeled "Strategy score" per Daai's alignment doc ("分数显示为'策略评分'，不使用授权概率或成功率百分
+          比") — it was previously a bare, unlabeled "%" that could read as a grant probability or success
+          rate, neither of which this number is: entry.score is StrategyBuilder.java's own relative scoring
+          between the 3 strategies, not a probability of anything. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 2 }}>
+        <span style={{ fontSize: 10.5, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.3 }}>Strategy score</span>
+      </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
         <div style={{ flex: 1, height: 6, background: "var(--rule2)", borderRadius: 999, overflow: "hidden" }}>
           <div style={{ width: `${entry.score}%`, height: "100%", background: color }} />

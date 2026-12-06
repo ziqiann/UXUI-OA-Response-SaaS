@@ -31,6 +31,7 @@ import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
 import { ConfirmContinueButton } from "../components/ConfirmContinueButton";
 import { CheckCircleIcon, CancelIcon } from "../components/Icons";
+import { Pill, type PillTone } from "../components/Pill";
 import {
   IssueResolutionPanel,
   buildIssueResolutions,
@@ -38,7 +39,62 @@ import {
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
 import { claimFeatureId, getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObjects, postDecision } from "../api/client";
-import type { EvidenceBody, ExaminerFinding, ExaminerOutput, FeaturesOutput, IssueBody, OaWorkspace, ParsingExamination } from "../types/workspace";
+import type {
+  DisclosureFinding,
+  DisclosureOutput,
+  EvidenceBody,
+  ExaminerFinding,
+  ExaminerOutput,
+  FeaturesOutput,
+  IssueBody,
+  OaWorkspace,
+  ParsingExamination,
+} from "../types/workspace";
+
+// Per Daai's uploaded alignment doc, §3 Agent2 row: "部分公开时显示具体剩余差异，不能把尚未核实显示成未公开"
+// — DisclosureFinding.code (a confirmed field, Agent 2's own disclosure verification — separate from
+// ExaminerFinding.examiner_view, which is the EXAMINER's claimed view that this page lets the attorney
+// agree/disagree with) has a dedicated "unclear" state distinct from "not_disclosed", so a not-yet-verified
+// feature is never shown as if it had been confirmed undisclosed. Labels below keep that distinction visible
+// in wording, not just color.
+const DISCLOSURE_TONE: Record<DisclosureFinding["code"], PillTone> = {
+  disclosed: "green",
+  partially_disclosed: "amber",
+  not_disclosed: "red",
+  unclear: "muted",
+};
+const DISCLOSURE_LABEL: Record<DisclosureFinding["code"], string> = {
+  disclosed: "Disclosed",
+  partially_disclosed: "Partially disclosed",
+  not_disclosed: "Not disclosed",
+  unclear: "Unclear — not yet verified",
+};
+
+function DisclosureBadge({ finding }: { finding: DisclosureFinding | undefined }) {
+  if (!finding) return <span style={{ fontSize: 11, color: "var(--faint)" }}>—</span>;
+  // disclosed+high-confidence with nothing more to say doesn't need an expand affordance; every other case
+  // (partially_disclosed's "具体剩余差异", or an unclear/not_disclosed finding's own reasoning) does.
+  const hasDetail = finding.summary || finding.reasoning || finding.passages.length > 0;
+  if (!hasDetail) return <Pill tone={DISCLOSURE_TONE[finding.code]}>{DISCLOSURE_LABEL[finding.code]}</Pill>;
+  return (
+    <details style={{ cursor: "pointer" }}>
+      <summary style={{ listStyle: "none", display: "inline-block" }}>
+        <Pill tone={DISCLOSURE_TONE[finding.code]}>{DISCLOSURE_LABEL[finding.code]}</Pill>
+      </summary>
+      <div style={{ marginTop: 6, fontSize: 11.5, color: "var(--ink2)", maxWidth: 220, lineHeight: 1.6 }}>
+        {finding.summary && <div>{finding.summary}</div>}
+        {finding.reasoning && finding.reasoning !== finding.summary && (
+          <div style={{ marginTop: 3, color: "var(--muted)" }}>{finding.reasoning}</div>
+        )}
+        {finding.passages.map((p, i) => (
+          <div key={i} style={{ marginTop: 4, fontFamily: "var(--mono)", fontSize: 10.5, color: "var(--faint)" }}>
+            {p.paragraph_label ?? `p.${p.page_start}`}: “{p.quoted_text}”
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
 
 type Verdict = "agree" | "disagree" | null;
 
@@ -134,6 +190,11 @@ export function Step2FeatureMappingPage() {
   const features = stageRun.agent_specific_output.features as FeaturesOutput | undefined;
   const examiner = stageRun.agent_specific_output.examiner as ExaminerOutput | undefined;
   const examinerById = new Map<string, ExaminerFinding>((examiner?.findings ?? []).map((f) => [f.feature_id, f]));
+  // disclosure is a confirmed sibling key of features/examiner on agent_specific_output (see the file header
+  // comment) — previously never read into a variable, so Agent 2's own disclosure verification never reached
+  // the page at all.
+  const disclosure = stageRun.agent_specific_output.disclosure as DisclosureOutput | undefined;
+  const disclosureById = new Map<string, DisclosureFinding>((disclosure?.findings ?? []).map((f) => [f.feature_id, f]));
 
   // The cited-evidence pills at the top ("D1 CN110974227A", ...) come from Agent 1's parsing run, not this
   // one — evidence is identified once, at Step 1.
@@ -323,6 +384,7 @@ export function Step2FeatureMappingPage() {
           claim={primaryClaim}
           detailed
           examinerById={examinerById}
+          disclosureById={disclosureById}
           evidenceById={evidenceById}
           review={review}
           updateReview={updateReview}
@@ -347,6 +409,7 @@ export function Step2FeatureMappingPage() {
                   <th style={{ padding: 8 }}>Claim feature</th>
                   <th style={{ padding: 8 }}>Reference feature</th>
                   <th style={{ padding: 8 }}>Source</th>
+                  <th style={{ padding: 8 }}>Disclosure check</th>
                   <th style={{ padding: 8 }}>Your assessment</th>
                 </tr>
               </thead>
@@ -362,6 +425,9 @@ export function Step2FeatureMappingPage() {
                         <td style={{ padding: 8 }}>{feat.feature_text}</td>
                         <td style={{ padding: 8, color: "var(--ink2)" }}>{referenceFeatureText(finding)}</td>
                         <td style={{ padding: 8, whiteSpace: "nowrap" }}>{sourceLabel(finding, evidenceById)}</td>
+                        <td style={{ padding: 8 }}>
+                          <DisclosureBadge finding={disclosureById.get(id)} />
+                        </td>
                         <td style={{ padding: 8, minWidth: 180 }}>
                           <textarea
                             value={r.comment}
@@ -422,6 +488,7 @@ function ClaimFeatureTable({
   claim,
   detailed,
   examinerById,
+  disclosureById,
   evidenceById,
   review,
   updateReview,
@@ -430,6 +497,7 @@ function ClaimFeatureTable({
   claim: { claim_number: number; features: { feature_text: string; feature_type: string; semantic_summary: string }[] };
   detailed: boolean;
   examinerById: Map<string, ExaminerFinding>;
+  disclosureById: Map<string, DisclosureFinding>;
   evidenceById: Map<string, EvidenceBody>;
   review: (id: string) => ReviewState;
   updateReview: (id: string, patch: Partial<ReviewState>) => void;
@@ -465,6 +533,7 @@ function ClaimFeatureTable({
               <th style={{ padding: 8, width: "22%" }}>Claim feature</th>
               <th style={{ padding: 8, width: "28%" }}>Reference feature</th>
               <th style={{ padding: 8 }}>Source</th>
+              <th style={{ padding: 8 }}>Disclosure check</th>
               <th style={{ padding: 8 }}>Agree?</th>
               <th style={{ padding: 8, width: "20%" }}>Your input</th>
             </tr>
@@ -481,6 +550,9 @@ function ClaimFeatureTable({
                       <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--rule2)", fontSize: 12, fontWeight: 600 }}>
                         {sourceLabel(finding, evidenceById)}
                       </span>
+                    </td>
+                    <td style={{ padding: 8 }}>
+                      <DisclosureBadge finding={disclosureById.get(id)} />
                     </td>
                     <td style={{ padding: 8 }}>
                       <div style={{ display: "flex", gap: 6 }}>
@@ -566,7 +638,7 @@ function ClaimFeatureTable({
                   </tr>
                   {r.verdict === "disagree" && (
                     <tr>
-                      <td colSpan={5} style={{ padding: "0 8px 12px" }}>
+                      <td colSpan={6} style={{ padding: "0 8px 12px" }}>
                         <div style={{ background: "var(--red-soft)", borderRadius: 8, padding: 12 }}>
                           <strong style={{ color: "var(--red)", fontSize: 12 }}>Reason for disagreement</strong>
                           <textarea
