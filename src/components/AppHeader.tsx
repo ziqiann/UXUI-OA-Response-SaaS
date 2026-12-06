@@ -15,6 +15,7 @@ import { useParams } from "react-router-dom";
 import { getStageRunByStage, getWorkspace } from "../api/client";
 import { useGuardedNavigate } from "../contexts/UnsavedChangesContext";
 import { useTheme, type ThemePreference } from "../hooks/useTheme";
+import { recordCaseHistory } from "../lib/caseHistory";
 
 interface CaseIdentity {
   inventionTitle: string;
@@ -44,12 +45,23 @@ export function AppHeader() {
           | { segmentation?: { application?: { invention_title?: string; application_number_display?: string } } }
           | undefined;
         const application = app?.segmentation?.application;
-        if (application?.invention_title || application?.application_number_display) {
-          setIdentity({
-            inventionTitle: application.invention_title ?? "",
-            applicationNumber: application.application_number_display ?? "",
-          });
+        const inventionTitle = application?.invention_title ?? "";
+        const applicationNumber = application?.application_number_display ?? "";
+        if (inventionTitle || applicationNumber) {
+          setIdentity({ inventionTitle, applicationNumber });
         }
+        // 2026-12-06: every visit to a workspace page re-records it (see caseHistory.ts's header comment
+        // for why this is a local history, not a real case directory) — keeps the Cases page's "Recent
+        // cases" list current with whatever stage/status this workspace is actually at now, not just a
+        // stale snapshot from when it was first created.
+        recordCaseHistory({
+          workspaceId,
+          applicationCaseId: ws.application_case_id,
+          inventionTitle,
+          applicationNumber,
+          currentStage: ws.workflow.current_stage,
+          workspaceStatus: ws.workspace_status,
+        });
       })
       // Identity is a nice-to-have label, not a requirement for the page to work — a failed/ongoing fetch
       // just means the header shows no subtitle yet, never an error of its own.

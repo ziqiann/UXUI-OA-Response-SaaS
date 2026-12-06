@@ -64,9 +64,12 @@ export function ProcessingPage() {
         }
         // "completed"/"submitted" (see WorkspaceStatus's comment) mean Agent 6 was already confirmed — there
         // is no next gate waiting for input, so land read-only on the last stage's screen (Step 6) instead of
-        // the normal "go confirm this stage" navigation, which would be wrong once it's already done.
+        // the normal "go confirm this stage" navigation, which would be wrong once it's already done. The
+        // extra done=1 (added 2026-12-06, Daai's request) lets Step6 tell "the round is actually finished"
+        // apart from "the attorney just clicked a completed StepStepper item to look back" — both reach
+        // Step6 with readonly=1, but only this one should show the "back to Cases" completion banner.
         const alreadyDone = ws.workspace_status === "completed" || ws.workspace_status === "submitted";
-        navigate(`/workspaces/${workspaceId}/${route}${alreadyDone ? "?readonly=1" : ""}`);
+        navigate(`/workspaces/${workspaceId}/${route}${alreadyDone ? "?readonly=1&done=1" : ""}`);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
 

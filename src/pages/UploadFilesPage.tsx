@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { createApplicationCase, createOaWorkspace, uploadFile } from "../api/client";
 import { useToast } from "../components/Toast";
+import { recordCaseHistory } from "../lib/caseHistory";
 
 interface CitedReferenceRow {
   id: number;
@@ -75,6 +76,19 @@ export function UploadFilesPage() {
       const workspace = await createOaWorkspace(applicationCase.application_case_id, {
         office_action_file_id: officeActionFileId,
         patent_evidence_file_ids: evidenceFileIds,
+      });
+
+      // Initial entry so the Cases page's "Recent cases" list shows it immediately, even before Agent 1
+      // has run (inventionTitle/appNo here are the attorney's own local notes — see the file header note
+      // on why those two fields aren't sent to the backend; AppHeader overwrites this with the backend's
+      // own confirmed invention_title/application_number_display the moment Agent 1 has produced them).
+      recordCaseHistory({
+        workspaceId: workspace.oa_workspace_id,
+        applicationCaseId: applicationCase.application_case_id,
+        inventionTitle: inventionTitle || "(untitled)",
+        applicationNumber: appNo,
+        currentStage: "upload",
+        workspaceStatus: workspace.workspace_status,
       });
 
       navigate(`/workspaces/${workspace.oa_workspace_id}/processing`);

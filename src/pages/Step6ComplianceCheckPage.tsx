@@ -146,6 +146,7 @@ export function Step6ComplianceCheckPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+  const isDone = searchParams.get("done") === "1";
   const { showToast } = useToast();
 
   // Ids for each textarea's aria-labelledby — see ScrollableTextarea's comment.
@@ -441,7 +442,35 @@ export function Step6ComplianceCheckPage() {
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
       <StepStepper currentStep="compliance-check" workspaceId={workspaceId} />
-      {readonly && <ReadOnlyBanner workspace={workspace} />}
+      {/* done=1 (set only by ProcessingPage when workspace_status is actually completed/submitted — see its
+          2026-12-06 comment) means the round is genuinely finished, not just "attorney clicked back to look
+          at a completed step" — a different situation from ReadOnlyBanner's "viewing a previous step", so it
+          gets its own banner instead of being folded into that one's wording. */}
+      {isDone ? (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            padding: "10px 16px",
+            background: "var(--green-soft)",
+            border: "1px solid var(--green)",
+            borderRadius: 8,
+            fontSize: 13,
+          }}
+        >
+          <span>✓ This OA round is complete — nothing further to confirm here.</span>
+          <button
+            type="button"
+            onClick={() => navigate("/cases")}
+            style={{ fontWeight: 600, whiteSpace: "nowrap", marginLeft: 16, background: "none", border: "none", padding: 0, color: "var(--green)", cursor: "pointer", font: "inherit" }}
+          >
+            Back to Cases →
+          </button>
+        </div>
+      ) : (
+        readonly && <ReadOnlyBanner workspace={workspace} />
+      )}
       <div>
         <h2 style={{ fontSize: 24, marginBottom: 4 }}>Compliance Check &amp; Output</h2>
         <p style={{ color: "var(--muted)", marginTop: 0 }}>
