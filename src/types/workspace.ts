@@ -844,7 +844,14 @@ export interface IssueBody {
   confidence: string;
   recommendation: string;
   requires_user_confirmation: boolean;
-  status: "open" | "resolved" | "accepted_risk" | "dismissed" | string;
+  status: "open" | "resolved" | "accepted_risk" | "dismissed" | "in_correction" | string;
+  // Confirmed 2026-12-06 from CorrectionPass.java (workflow-service) + ResponseBuilder.java's handling()
+  // (integration-agent): a pre-existing field, not newly added by the backend, but never read by this
+  // frontend before now. "correction_needed" on an Agent 6 (Integration) review Issue means confirming that
+  // gate does NOT require the attorney to pick Resolved/Accept risk/Dismiss here — the backend instead starts
+  // an automatic correction pass (Agent 4 → Agent 5 → Agent 6 recheck, once) and resolves or reopens the
+  // Issue itself. "confirmation_needed" (and other values) still need the attorney's own resolution as before.
+  handling?: "correction_needed" | "confirmation_needed" | string;
   resolution: unknown;
   carry_forward: boolean;
   created_by: string;
@@ -928,6 +935,22 @@ export interface FinalAssembly {
     section_5_conclusion: SectionReadyStatus;
   };
   conclusion_text: string; // same text as the "conclusion" DocumentSection, duplicated here
+  // Confirmed 2026-12-06 from ResponseBuilder.java (assembly.putArray("applied_corrections")): only
+  // populated on the recheck run after a correction pass (empty array otherwise) — each entry is one piece
+  // of text the pass actually replaced while fixing an Agent 6 Issue.
+  applied_corrections: Array<{ section: string; issue_id: string; replaced: string; with: string }>;
+}
+
+// Agent 6's agent_specific_output.cleared_issues — confirmed 2026-12-06 from ResponseBuilder.clearedIssues()
+// (integration-agent). An Agent 5 (argument-agent) warning this review's own text explicitly said is
+// resolved; WorkflowServiceImpl.java's clearReviewed() auto-resolves that Issue (status -> "resolved",
+// resolution_type "cleared_by_review") the moment this INTEGRATION run is confirmed, so these never need the
+// attorney's own resolution either. Not a DocumentBody field — read off the stage run's own
+// agent_specific_output (Record<string, unknown>), not off doc/summary.
+export interface ClearedIssue {
+  issue_id: string;
+  argument_unit_id: string;
+  review: string; // Agent 6's own words for why this warning no longer applies
 }
 
 // --- Compliance checklist (doc.compliance_checklist) — confirmed field-by-field from

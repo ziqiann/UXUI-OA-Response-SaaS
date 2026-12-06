@@ -21,12 +21,16 @@
 //       (pre-"confirmed" when !is_active, since ResponseBuilder always fills a fixed placeholder sentence
 //       there rather than leaving it blank — nothing for the attorney to review in that case)
 //
-// PDF exports: ResponseExports.java (read in full) confirms GET .../exports/{file} only ever produces
-// statement.pdf / claims-marked.pdf / claims-clean.pdf — there is NO .docx export anywhere in the backend.
-// The mockup labels these files ".docx"; this page labels them "PDF" instead, since inventing a .docx export
-// would be building on an assumption the backend doesn't support. Flagged to Daai in chat, not just here.
-// Likewise there's no "package all three into one file" endpoint — once the statement is generated, this
-// page just shows all three PDF downloads side by side rather than pretending to bundle them.
+// Exports: ResponseExports.java originally only ever produced statement.pdf / claims-marked.pdf /
+// claims-clean.pdf — there was NO .docx export anywhere in the backend, so this page used to label all three
+// downloads "PDF" even though the mockup labeled them ".docx" (flagged to Daai in chat at the time, not
+// guessed at). 2026-12-06, backend pulled to 01582c4: re-read ResponseExports.java/PdfStore.java/
+// GcsPdfStore.java — GET .../exports/{file} now also serves statement.docx / claims-marked.docx /
+// claims-clean.docx (same content as the matching .pdf; FILES lists all six, Content-Type comes from
+// ResponseExports.Export.contentType(), the response entity no longer hardcodes application/pdf). Both
+// formats are now offered, side by side, per file — no guessing which one Daai's mockup "really" meant.
+// Likewise there's still no "package all three into one file" endpoint — this page shows each file's two
+// downloads side by side rather than pretending to bundle them.
 //
 // 2026-12-03 — checked this page + IssueResolutionPanel against Daai's uploaded alignment doc, the
 // Agent6/review-card and auto-correction sections:
@@ -38,22 +42,19 @@
 //   - "内部审核意见与正式意见陈述分区展示...前端不按关键词删改正文" — "Formal checks" (compliance_checklist)
 //     and "Supplementary content" (the actual statement sections) are already two separate cards; nothing
 //     here filters or rewrites doc.sections based on the checklist. No change needed.
-//   - The "一次修正、一次复核"/"正在修正"/"正在复核" auto-correction cycle (前端收尾对齐说明 §4 table 2): I
-//     looked for a dedicated correction/recheck endpoint in the backend repo available to me (workflow-
-//     service's WorkflowServiceImpl.java) and found none — INTEGRATION's gate is the same single approve()
-//     as every other stage (see the file's own `case MODIFICATION, DEBATE, INTEGRATION -> Map.of()`), with
-//     no special reprocess/retry path. The real mechanism already built — "Open fix step" below navigates to
-//     Step4/5, the attorney edits there, Confirm & Continue there re-runs the pipeline, and ProcessingPage
-//     (shared by every step) polls until a FRESH Step6 stage run lands with its own recomputed checklist —
-//     already covers "fix then recheck" structurally. ProcessingPage also already shows the backend's own
-//     display_summary rather than a hardcoded string, so whatever "正在修正"/"正在复核" copy the backend sets
-//     for that run shows up there for free. I did not add an inline "regenerate this check now" button inside
-//     this page, since no backend call exists for it — that would be building a button with nothing to wire
-//     it to. If Daai confirms a newer backend build actually added such an endpoint, this is the place to
-//     revisit, and the relevant source file should be re-read first (my checkout here only goes up to
-//     workflow-service/strategy-agent/parsing-agent/fact-verification-agent — no integration-agent module is
-//     present in it, so IntegrationStageHandler.java/ResponseBuilder.java themselves weren't re-readable this
-//     time; this page's existing field-level comments above are from the 2026-11-30 read that did have them).
+//   - The "一次修正、一次复核"/"正在修正"/"正在复核" auto-correction cycle (前端收尾对齐说明 §4 table 2): at
+//     the time this comment was first written, no such mechanism existed in the backend I could read. It now
+//     does — 2026-12-06, backend pulled to 01582c4, read CorrectionPass.java (new) + WorkflowServiceImpl.java
+//     (changed) in full. Confirmed: confirming THIS gate with an Agent 6 Issue whose `handling ===
+//     "correction_needed"` still open does NOT require the attorney to resolve it (unlike every other
+//     blocking/requires_user_confirmation Issue) — the backend instead starts one automatic pass (Agent 4
+//     fixes the claims, Agent 5 brings the arguments in line, Agent 6 rechecks once) and resolves or reopens
+//     the Issue itself; no second pass starts. `autoCorrectedIds` below is exactly the set
+//     WorkflowServiceImpl.java's correctionsNeeded()/requireNoUnresolvedIssues() exclude from its own check,
+//     so IssueResolutionPanel never demands a manual answer for these (previously it did, which would have
+//     silently disabled Confirm & Continue here for something the backend never required one for — a real
+//     gap, now fixed). "Open fix step" + ProcessingPage still cover the OTHER path (the attorney choosing to
+//     go edit Step4/5 herself instead of waiting for the automatic pass) exactly as before.
 //
 // Same pass, §5 "确认操作与完成状态不能混用": found and fixed a real bug — a SupplementarySection's
 // "Confirmed" flag used to stay true forever once clicked, even if the attorney kept editing that section's
@@ -65,10 +66,11 @@
 // confirming is never mistaken for a finalized version.
 //
 // 2026-12-03, later same day — §6 "最终文件与OA摘要":
-//   - "三份文件使用同一最终版本...文件格式及下载能力按后端实际提供的接口显示，不将PDF标成Word" — already
-//     true (see the "PDF exports" paragraph above from the original 2026-11-30 read); all three downloads
-//     re-fetch fresh from the backend on each click (fetchExportPdf), nothing caches an old blob URL across
-//     stage runs. No change needed.
+//   - "三份文件使用同一最终版本...文件格式及下载能力按后端实际提供的接口显示，不将PDF标成Word" — true
+//     throughout (see the "Exports" paragraph above, updated 2026-12-06 once .docx actually existed); every
+//     download re-fetches fresh from the backend on each click (fetchExport), nothing caches an old blob URL
+//     across stage runs, and the second (.docx) button per file only appeared once ResponseExports.java
+//     actually served it.
 //   - "正式正文与内部信息分开...不要由前端另拼模板结论，也不要把审核提示...追加到提交正文" — statement.pdf is
 //     fetched whole from the backend (ResponseExports.java), never assembled or edited client-side; nothing
 //     here appends checklist/audit text into doc.sections. No change needed.
@@ -106,7 +108,7 @@ import {
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
 import {
-  fetchExportPdf,
+  fetchExport,
   getCurrentStageRun,
   getStageRunByStage,
   getWorkspace,
@@ -117,6 +119,7 @@ import {
 } from "../api/client";
 import type {
   ClaimSetBody,
+  ClearedIssue,
   ComplianceArticle26_4Check,
   ComplianceArticle33Check,
   ComplianceThreeStepLogicCheck,
@@ -245,6 +248,19 @@ export function Step6ComplianceCheckPage() {
     );
   }
 
+  // Issues this run's confirm will correct automatically (CorrectionPass.needsCorrection(), mirrored on the
+  // frontend) — `issues` above is already filtered to this exact stage run (o.stage_run_id === stageRun.id),
+  // which is the same created_from_run_id scoping WorkflowServiceImpl.java's correctionsNeeded() uses, so no
+  // further scoping is needed here.
+  const autoCorrectedIds = new Set(
+    issues.filter((i) => i.handling === "correction_needed" && i.status === "open").map((i) => i.issue_id)
+  );
+  // Confirmed 2026-12-06 from ResponseBuilder.clearedIssues() — Agent 5 warnings this review's own text says
+  // are resolved; informational only (WorkflowServiceImpl.java auto-resolves them on confirm, nothing here
+  // needs to ask the attorney about them).
+  const clearedIssues = (stageRun.agent_specific_output?.cleared_issues as ClearedIssue[] | undefined) ?? [];
+  const appliedCorrections = doc.final_assembly.applied_corrections;
+
   const checklist = doc.compliance_checklist;
   const checks: Array<{
     key: string;
@@ -344,12 +360,14 @@ export function Step6ComplianceCheckPage() {
     setStatementGenerated(true);
   }
 
-  async function handleExport(file: "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf") {
+  async function handleExport(
+    file: "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf" | "statement.docx" | "claims-marked.docx" | "claims-clean.docx"
+  ) {
     if (!workspaceId) return;
     setExportError(null);
     setExportingFile(file);
     try {
-      const blob = await fetchExportPdf(workspaceId, file);
+      const blob = await fetchExport(workspaceId, file);
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -385,7 +403,7 @@ export function Step6ComplianceCheckPage() {
         // No decision_details: approve() auto-fills statement_edit/modify for this gate when changes is
         // non-empty and decision_details is omitted (see WorkflowServiceImpl.java's approve()).
         ...(changes.length > 0 ? { changes } : {}),
-        issue_resolutions: buildIssueResolutions(issues, issueResolutions),
+        issue_resolutions: buildIssueResolutions(issues, issueResolutions, autoCorrectedIds),
       });
       // NOT independently confirmed: what workspace_status/current_stage look like after the LAST stage's
       // approve() — every earlier step's Confirm & Continue always led to another stage, so ProcessingPage
@@ -404,7 +422,7 @@ export function Step6ComplianceCheckPage() {
     ? "A compliance check above is failing — fix it before this round can be submitted."
     : !allSectionsConfirmed
       ? "Confirm all 3 supplementary sections above before finishing."
-      : hasUnansweredRequiredIssues(issues, issueResolutions)
+      : hasUnansweredRequiredIssues(issues, issueResolutions, autoCorrectedIds)
         ? "Resolve all the issues flagged above (pick Resolved / Accept risk / Dismiss and explain why) before continuing."
         : null;
 
@@ -427,6 +445,7 @@ export function Step6ComplianceCheckPage() {
           setIssueResolutions((prev) => ({ ...prev, [issueId]: { ...(prev[issueId] ?? { status: null, summary: "" }), ...patch } }))
         }
         readonly={readonly}
+        autoCorrectedIds={autoCorrectedIds}
       />
 
       <section className="ui-card">
@@ -555,15 +574,21 @@ export function Step6ComplianceCheckPage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <FileRow
-            badge="PDF"
+            badge="PDF · DOCX"
             title="意见陈述书 (Statement of Opinion)"
             description="The formal arguments above, composed into one filing-ready text."
           >
             {statementGenerated ? (
-              <button type="button" className="btn btn-secondary" onClick={() => handleExport("statement.pdf")} disabled={exportingFile !== null}>
-                {exportingFile !== "statement.pdf" && <DownloadIcon size={15} />}
-                {exportingFile === "statement.pdf" ? "Rendering…" : "Download"}
-              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => handleExport("statement.pdf")} disabled={exportingFile !== null}>
+                  {exportingFile !== "statement.pdf" && <DownloadIcon size={15} />}
+                  {exportingFile === "statement.pdf" ? "Rendering…" : "PDF"}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => handleExport("statement.docx")} disabled={exportingFile !== null}>
+                  {exportingFile !== "statement.docx" && <DownloadIcon size={15} />}
+                  {exportingFile === "statement.docx" ? "Rendering…" : "Word"}
+                </button>
+              </div>
             ) : (
               <ConfirmContinueButton onClick={handleGenerateStatement} busy={false} blockedReason={statementBlockedReason} label="Generate" />
             )}
@@ -572,28 +597,67 @@ export function Step6ComplianceCheckPage() {
             The two files below come from Step 4 and are ready immediately:
           </p>
           <FileRow
-            badge="PDF"
+            badge="PDF · DOCX"
             title="修改对照页 (Claims Comparison Page, redline)"
             description="Additions underlined, deletions struck through."
           >
-            <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null}>
-              {exportingFile !== "claims-marked.pdf" && <DownloadIcon size={15} />}
-              {exportingFile === "claims-marked.pdf" ? "Rendering…" : "Download"}
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null}>
+                {exportingFile !== "claims-marked.pdf" && <DownloadIcon size={15} />}
+                {exportingFile === "claims-marked.pdf" ? "Rendering…" : "PDF"}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-marked.docx")} disabled={exportingFile !== null}>
+                {exportingFile !== "claims-marked.docx" && <DownloadIcon size={15} />}
+                {exportingFile === "claims-marked.docx" ? "Rendering…" : "Word"}
+              </button>
+            </div>
           </FileRow>
           <FileRow
-            badge="PDF"
+            badge="PDF · DOCX"
             title="修改替换页 (Claims Replacement Page, clean)"
             description="Clean final claims text, ready to file."
           >
-            <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null}>
-              {exportingFile !== "claims-clean.pdf" && <DownloadIcon size={15} />}
-              {exportingFile === "claims-clean.pdf" ? "Rendering…" : "Download"}
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null}>
+                {exportingFile !== "claims-clean.pdf" && <DownloadIcon size={15} />}
+                {exportingFile === "claims-clean.pdf" ? "Rendering…" : "PDF"}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => handleExport("claims-clean.docx")} disabled={exportingFile !== null}>
+                {exportingFile !== "claims-clean.docx" && <DownloadIcon size={15} />}
+                {exportingFile === "claims-clean.docx" ? "Rendering…" : "Word"}
+              </button>
+            </div>
           </FileRow>
         </div>
         {exportError && <p style={{ color: "var(--red)", fontSize: 13, marginTop: 10 }}>{exportError}</p>}
       </section>
+
+      {/* Only non-empty on the recheck run after a correction pass (ResponseBuilder.java/
+          WorkflowServiceImpl.java, confirmed 2026-12-06) — an audit trail of what the pass actually changed,
+          separate from the editable sections above so it reads as "what happened automatically", not as
+          something to re-edit here. */}
+      {(appliedCorrections.length > 0 || clearedIssues.length > 0) && (
+        <details className="ui-details">
+          <summary>
+            <span className="ui-details__title-text" style={{ flex: 1 }}>
+              Automatic correction pass — what changed
+            </span>
+            <span className="ui-details__chevron" aria-hidden="true" />
+          </summary>
+          <div className="ui-details__body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {appliedCorrections.map((c, i) => (
+              <div key={i} style={{ fontSize: 12.5 }}>
+                <strong>{c.section}</strong> (issue {c.issue_id}): replaced "{c.replaced}" with "{c.with}"
+              </div>
+            ))}
+            {clearedIssues.map((c) => (
+              <div key={c.issue_id} style={{ fontSize: 12.5, color: "var(--ink2)" }}>
+                Cleared {c.issue_id} ({c.argument_unit_id}): {c.review}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {claimSet && (
         <details className="ui-details">

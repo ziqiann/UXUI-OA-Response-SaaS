@@ -19,6 +19,16 @@
 //   - "'采用系统推荐'...二者都不等于审核问题已修复" — picking a resolution status here only ever changes
 //     this Issue's own status; nothing here or in any step page auto-flips a compliance_checklist check or
 //     another Issue to "resolved"/"passed" as a side effect of answering a different one. No change needed.
+//
+// 2026-12-06 — backend pulled to 01582c4: read CorrectionPass.java + WorkflowServiceImpl.java (both new/
+// changed) in full. Confirmed a real gap found while checking what else changed: an Agent 6 (Integration)
+// review Issue with handling === "correction_needed" (pre-existing field, not previously read by this
+// frontend) does NOT need the attorney to pick a resolution here at all — confirming the gate instead starts
+// an automatic correction pass (Agent 4/5/6 rerun once), which resolves or reopens the Issue itself. Before
+// this change, needsResolution() didn't know about `handling`, so these issues sat in "requires your
+// decision" and silently disabled Confirm & Continue (via hasUnansweredRequiredIssues) for something the
+// backend never required an answer to. `autoCorrectedIds` (passed only from Step6, the Integration gate —
+// every other step page omits it and is unaffected) carries the issue_ids this run will auto-correct.
 import { CheckCircleIcon } from "./Icons";
 import type { IssueBody } from "../types/workspace";
 
@@ -32,9 +42,12 @@ export interface IssueResolutionState {
 const UNRESOLVED_STATUSES = new Set(["open", "awaiting_user"]);
 
 // Mirrors requireNoUnresolvedIssues()'s own filter exactly — an issue that's neither blocking nor
-// requires_user_confirmation (or already resolved/accepted_risk/dismissed) doesn't block the gate, so it's
-// shown read-only below instead of demanding an answer.
-export function needsResolution(issue: IssueBody): boolean {
+// requires_user_confirmation (or already resolved/accepted_risk/dismissed), OR one this run's correction
+// pass will handle automatically (autoCorrectedIds — see WorkflowServiceImpl.java's correctionsNeeded(),
+// which excludes exactly these from that same backend check), doesn't block the gate, so it's shown
+// read-only below instead of demanding an answer.
+export function needsResolution(issue: IssueBody, autoCorrectedIds?: ReadonlySet<string>): boolean {
+  if (autoCorrectedIds?.has(issue.issue_id)) return false;
   return (issue.blocking || issue.requires_user_confirmation) && UNRESOLVED_STATUSES.has(issue.status);
 }
 
@@ -43,10 +56,11 @@ export function needsResolution(issue: IssueBody): boolean {
 // missing rather than this silently sending a bad summary.
 export function buildIssueResolutions(
   issues: IssueBody[],
-  resolutions: Record<string, IssueResolutionState>
+  resolutions: Record<string, IssueResolutionState>,
+  autoCorrectedIds?: ReadonlySet<string>
 ): Array<{ issue_id: string; status: IssueResolutionStatus; summary: string }> {
   return issues
-    .filter(needsResolution)
+    .filter((i) => needsResolution(i, autoCorrectedIds))
     .map((issue) => {
       const r = resolutions[issue.issue_id];
       return r?.status && r.summary.trim() ? { issue_id: issue.issue_id, status: r.status, summary: r.summary.trim() } : null;
@@ -58,8 +72,12 @@ export function buildIssueResolutions(
 // summary, is rejected outright (400 "Each issue resolution needs issue_id, status and summary") — the
 // summary can't be empty even for "dismiss, not a real problem". Use this to disable Confirm & Continue
 // client-side instead of letting the attorney hit that 400 after already picking a status.
-export function hasUnansweredRequiredIssues(issues: IssueBody[], resolutions: Record<string, IssueResolutionState>): boolean {
-  return issues.filter(needsResolution).some((issue) => {
+export function hasUnansweredRequiredIssues(
+  issues: IssueBody[],
+  resolutions: Record<string, IssueResolutionState>,
+  autoCorrectedIds?: ReadonlySet<string>
+): boolean {
+  return issues.filter((i) => needsResolution(i, autoCorrectedIds)).some((issue) => {
     const r = resolutions[issue.issue_id];
     return !r?.status || !r.summary.trim();
   });
@@ -88,15 +106,19 @@ export function IssueResolutionPanel({
   resolutions,
   onChange,
   readonly,
+  autoCorrectedIds,
 }: {
   issues: IssueBody[];
   resolutions: Record<string, IssueResolutionState>;
   onChange: (issueId: string, patch: Partial<IssueResolutionState>) => void;
   readonly?: boolean;
+  // Only Step6 (the Integration gate) passes this — see the 2026-12-06 file header note.
+  autoCorrectedIds?: ReadonlySet<string>;
 }) {
   if (issues.length === 0) return null;
-  const toResolve = issues.filter(needsResolution);
-  const informational = issues.filter((i) => !needsResolution(i));
+  const toResolve = issues.filter((i) => needsResolution(i, autoCorrectedIds));
+  const autoCorrecting = issues.filter((i) => autoCorrectedIds?.has(i.issue_id));
+  const informational = issues.filter((i) => !needsResolution(i, autoCorrectedIds) && !autoCorrectedIds?.has(i.issue_id));
 
   return (
     <section style={{ border: "1px solid var(--rule)", borderRadius: 10, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -176,6 +198,24 @@ export function IssueResolutionPanel({
             );
           })}
         </>
+      )}
+      {autoCorrecting.length > 0 && (
+        <div style={{ borderRadius: 8, padding: 10, background: "var(--surface)", border: "1px dashed var(--rule)" }}>
+          <p style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4, margin: "0 0 8px" }}>
+            {autoCorrecting.length} issue(s) will be corrected automatically if you confirm
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {autoCorrecting.map((issue) => (
+              <div key={issue.issue_id} style={{ fontSize: 12, color: "var(--ink2)" }}>
+                <strong>{issue.title}</strong> — {issue.description}
+                <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                  → Confirming starts one automatic correction pass; if it's still found after the recheck, it
+                  reopens here for you to decide.
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
       {informational.length > 0 && (
         <details>

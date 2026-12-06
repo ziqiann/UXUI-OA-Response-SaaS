@@ -237,13 +237,18 @@ export function candidateFeatureIds(paragraphNumbers: string[]): string[] {
 // (gateway-proxied per GatewayRoutesConfig.java) and ResponseExports.java (read in full): works without any
 // GCS config ("Without a PdfStore, as locally, nothing is stored" — render() still runs live either way,
 // only the end-of-round archive-for-later-download step is skipped). The endpoint needs the same bearer
-// auth as every other call here and returns raw PDF bytes, not JSON — request<T>() can't be reused (it
-// always does response.text()/JSON.parse), so this fetches directly and hands back a Blob for the caller
-// to open/download via an object URL (a plain <a href> can't attach the Authorization header).
-export async function fetchExportPdf(
-  workspaceId: string,
-  file: "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf"
-): Promise<Blob> {
+// auth as every other call here and returns raw bytes, not JSON — request<T>() can't be reused (it always
+// does response.text()/JSON.parse), so this fetches directly and hands back a Blob for the caller to
+// open/download via an object URL (a plain <a href> can't attach the Authorization header).
+//
+// 2026-12-06 — backend pulled to 01582c4: ResponseExports.FILES now also lists statement.docx/
+// claims-marked.docx/claims-clean.docx (same content as the matching .pdf), so this is no longer PDF-only.
+// Renamed from fetchExportPdf; both call sites (Step4/Step6) updated to match.
+export type ExportFile =
+  | "statement.pdf" | "claims-marked.pdf" | "claims-clean.pdf"
+  | "statement.docx" | "claims-marked.docx" | "claims-clean.docx";
+
+export async function fetchExport(workspaceId: string, file: ExportFile): Promise<Blob> {
   const response = await fetch(`${API_BASE_URL}/v1/oa-workspaces/${workspaceId}/exports/${file}`, {
     headers: DEV_BEARER_TOKEN ? { Authorization: `Bearer ${DEV_BEARER_TOKEN}` } : {},
   });

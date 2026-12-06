@@ -48,7 +48,7 @@ import {
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
 import {
-  fetchExportPdf,
+  fetchExport,
   getCurrentStageRun,
   getStageRunByStage,
   getWorkspace,
@@ -164,12 +164,12 @@ export function Step4AmendClaimsPage() {
     ),
   ].filter((n): n is string => n != null);
 
-  async function handleExport(file: "claims-marked.pdf" | "claims-clean.pdf") {
+  async function handleExport(file: "claims-marked.pdf" | "claims-clean.pdf" | "claims-marked.docx" | "claims-clean.docx") {
     if (!workspaceId) return;
     setExportError(null);
     setExportingFile(file);
     try {
-      const blob = await fetchExportPdf(workspaceId, file);
+      const blob = await fetchExport(workspaceId, file);
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -294,16 +294,24 @@ export function Step4AmendClaimsPage() {
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11.5, color: "var(--faint)", flex: 1, minWidth: 260 }}>
-          Export both panes — real filing-ready PDFs (the backend has no .docx export anywhere; Daai's design
-          draft labels these .docx, see the note I sent about this).
+          Export both panes — real filing-ready files, each available as PDF or Word (ResponseExports.java,
+          confirmed 2026-12-06: same content either way).
         </span>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-marked.pdf")} disabled={exportingFile !== null}>
           {exportingFile !== "claims-marked.pdf" && <DownloadIcon size={14} />}
           {exportingFile === "claims-marked.pdf" ? "Rendering…" : "Export tracked.pdf"}
         </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-marked.docx")} disabled={exportingFile !== null}>
+          {exportingFile !== "claims-marked.docx" && <DownloadIcon size={14} />}
+          {exportingFile === "claims-marked.docx" ? "Rendering…" : "Export tracked.docx"}
+        </button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-clean.pdf")} disabled={exportingFile !== null}>
           {exportingFile !== "claims-clean.pdf" && <DownloadIcon size={14} />}
           {exportingFile === "claims-clean.pdf" ? "Rendering…" : "Export clean.pdf"}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExport("claims-clean.docx")} disabled={exportingFile !== null}>
+          {exportingFile !== "claims-clean.docx" && <DownloadIcon size={14} />}
+          {exportingFile === "claims-clean.docx" ? "Rendering…" : "Export clean.docx"}
         </button>
       </div>
       {exportError && <p style={{ color: "var(--red)", fontSize: 13 }}>{exportError}</p>}
