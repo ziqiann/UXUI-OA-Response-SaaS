@@ -101,9 +101,6 @@ export function AppHeader() {
         }}
         title="Back to Cases"
       >
-        <span aria-hidden="true" style={{ fontSize: 16 }}>
-          ←
-        </span>
         <span style={{ fontWeight: 700, fontSize: 15 }}>ClaimShield</span>
       </button>
 
