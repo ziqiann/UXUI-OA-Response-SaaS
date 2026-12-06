@@ -40,20 +40,28 @@ export function AppHeader() {
     let cancelled = false;
     getWorkspace(workspaceId)
       .then((ws) => {
-        if (cancelled) return;
+        // 2026-12-06 — Daai saw the Cases page keep showing "Agent running" for a workspace that had
+        // already reached its next gate. Cause: recordCaseHistory used to sit behind this same `cancelled`
+        // guard as setIdentity below — fine for setIdentity (a React state update on an unmounted component
+        // would warn/do nothing useful), but wrong for recordCaseHistory, which only ever writes to
+        // localStorage and has no React lifecycle to respect. A fast navigation away from this page (e.g.
+        // clicking "back to Cases" right after a page load, before this fetch resolved) set `cancelled` and
+        // silently skipped the record entirely — leaving the Cases list showing whatever stale status was
+        // last actually recorded (e.g. "in_progress" from mid-processing), not the fresh one this exact
+        // visit just fetched. recordCaseHistory now runs unconditionally; only setIdentity stays guarded.
         const app = getStageRunByStage(ws, "parsing")?.agent_specific_output as
           | { segmentation?: { application?: { invention_title?: string; application_number_display?: string } } }
           | undefined;
         const application = app?.segmentation?.application;
         const inventionTitle = application?.invention_title ?? "";
         const applicationNumber = application?.application_number_display ?? "";
-        if (inventionTitle || applicationNumber) {
+        if (!cancelled && (inventionTitle || applicationNumber)) {
           setIdentity({ inventionTitle, applicationNumber });
         }
-        // 2026-12-06: every visit to a workspace page re-records it (see caseHistory.ts's header comment
-        // for why this is a local history, not a real case directory) — keeps the Cases page's "Recent
-        // cases" list current with whatever stage/status this workspace is actually at now, not just a
-        // stale snapshot from when it was first created.
+        // Every visit to a workspace page re-records it (see caseHistory.ts's header comment for why this
+        // is a local history, not a real case directory) — keeps the Cases page's "Recent cases" list
+        // current with whatever stage/status this workspace is actually at now, not just a stale snapshot
+        // from when it was first created.
         recordCaseHistory({
           workspaceId,
           applicationCaseId: ws.application_case_id,
