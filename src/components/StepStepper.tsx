@@ -3,8 +3,11 @@
 // section, for the full visual spec — this is the functional skeleton to style against it).
 import "./StepStepper.css";
 import type { KeyboardEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { CheckIcon } from "./Icons";
+// 2026-12-06: jumping to a completed step discards any unsaved edit on the CURRENT step exactly like
+// leaving to the case list does, so this uses the same guarded navigate (confirms first) rather than a
+// plain useNavigate — see UnsavedChangesContext.tsx's header comment.
+import { useGuardedNavigate } from "../contexts/UnsavedChangesContext";
 
 export const PIPELINE_STEPS = [
   { key: "confirm-inputs", label: "Confirm Inputs", route: "step1" },
@@ -30,7 +33,7 @@ interface StepStepperProps {
 }
 
 export function StepStepper({ currentStep, workspaceId }: StepStepperProps) {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const currentIndex = currentStep === "upload" ? -1 : PIPELINE_STEPS.findIndex((s) => s.key === currentStep);
 
   return (

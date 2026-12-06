@@ -25,6 +25,7 @@ import {
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
 import { analysisUnitId, getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObjects, postDecision } from "../api/client";
+import { useToast } from "../components/Toast";
 import type {
   IssueBody,
   OaWorkspace,
@@ -91,6 +92,7 @@ export function Step1ConfirmInputsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+  const { showToast } = useToast();
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -190,7 +192,9 @@ export function Step1ConfirmInputsPage() {
       // longer matches the workspace's current run (409/400 — someone else already confirmed/reran this
       // stage, or the page was left open past a rerun). Previously this failed silently; see Daai's
       // "点击没有反应" report, 2026-11-12.
-      setConfirmError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setConfirmError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }

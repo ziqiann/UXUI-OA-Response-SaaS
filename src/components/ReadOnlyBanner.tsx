@@ -4,12 +4,14 @@
 // (WorkflowServiceImpl.decide(), confirmed 2026-11-13), so going back to edit and resubmit an earlier,
 // already-confirmed step isn't something the backend supports yet — this is read-only viewing only, with a
 // link back to whatever stage the workspace is actually on.
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { STAGE_TO_ROUTE } from "../api/client";
 import type { OaWorkspace } from "../types/workspace";
+import { useGuardedNavigate } from "../contexts/UnsavedChangesContext";
 
 export function ReadOnlyBanner({ workspace }: { workspace: OaWorkspace }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const navigate = useGuardedNavigate();
   const currentRoute = STAGE_TO_ROUTE[workspace.workflow.current_stage];
   return (
     <div
@@ -29,9 +31,23 @@ export function ReadOnlyBanner({ workspace }: { workspace: OaWorkspace }) {
         Read-only — viewing a previous step. Editing and resubmitting an already-confirmed step isn't supported by the
         backend yet.
       </span>
-      <Link to={`/workspaces/${workspaceId}/${currentRoute}`} style={{ fontWeight: 600, whiteSpace: "nowrap", marginLeft: 16 }}>
+      <button
+        type="button"
+        onClick={() => navigate(`/workspaces/${workspaceId}/${currentRoute}`)}
+        style={{
+          fontWeight: 600,
+          whiteSpace: "nowrap",
+          marginLeft: 16,
+          background: "none",
+          border: "none",
+          padding: 0,
+          color: "var(--blue)",
+          cursor: "pointer",
+          font: "inherit",
+        }}
+      >
         Back to current step →
-      </Link>
+      </button>
     </div>
   );
 }

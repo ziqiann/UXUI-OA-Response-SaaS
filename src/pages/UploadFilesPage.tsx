@@ -14,6 +14,7 @@ import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { createApplicationCase, createOaWorkspace, uploadFile } from "../api/client";
+import { useToast } from "../components/Toast";
 
 interface CitedReferenceRow {
   id: number;
@@ -25,6 +26,7 @@ let nextRowId = 1;
 
 export function UploadFilesPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   // Local-only case metadata — see file header note above.
   const [docketNo, setDocketNo] = useState("");
@@ -56,6 +58,7 @@ export function UploadFilesPage() {
   async function handleConfirm() {
     if (!applicationFile || !officeActionFile) {
       setError("Application and First Office Action are both required.");
+      showToast("Application and First Office Action are both required.", "error");
       return;
     }
     setBusy(true);
@@ -76,7 +79,9 @@ export function UploadFilesPage() {
 
       navigate(`/workspaces/${workspace.oa_workspace_id}/processing`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }

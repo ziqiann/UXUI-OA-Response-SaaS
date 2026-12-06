@@ -58,6 +58,8 @@ import {
   postDecision,
 } from "../api/client";
 import type { ClaimAmendmentChange, ClaimBody, ClaimSetBody, IssueBody, OaWorkspace } from "../types/workspace";
+import { useReportUnsavedChanges } from "../contexts/UnsavedChangesContext";
+import { useToast } from "../components/Toast";
 
 const CHANGE_LABEL: Record<ClaimAmendmentChange, string> = {
   unchanged: "Unchanged",
@@ -78,6 +80,7 @@ export function Step4AmendClaimsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+  const { showToast } = useToast();
 
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [claimSet, setClaimSet] = useState<ClaimSetBody | null>(null);
@@ -125,6 +128,11 @@ export function Step4AmendClaimsPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, stageRun?.id]);
+
+  // 2026-12-06: warns before the attorney loses an in-progress claim_text edit by navigating away (Cases
+  // link, a StepStepper jump) or closing the tab — isEdited is a hoisted function declaration (below), so
+  // referencing it here before its textual definition is fine.
+  useReportUnsavedChanges(claims.some(isEdited));
 
   if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
   if (!stageRun) {
@@ -174,7 +182,9 @@ export function Step4AmendClaimsPage() {
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setExportError(message);
+      showToast(message, "error");
     } finally {
       setExportingFile(null);
     }
@@ -203,7 +213,9 @@ export function Step4AmendClaimsPage() {
       });
       window.location.href = `/workspaces/${workspaceId}/processing`;
     } catch (e) {
-      setConfirmError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setConfirmError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }

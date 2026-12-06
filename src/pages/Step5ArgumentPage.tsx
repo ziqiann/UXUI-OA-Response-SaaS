@@ -52,6 +52,8 @@ import {
 } from "../components/IssueResolutionPanel";
 import { getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObjects, postDecision } from "../api/client";
 import type { ArgumentUnitBody, EvidenceBody, IssueBody, OaWorkspace } from "../types/workspace";
+import { useReportUnsavedChanges } from "../contexts/UnsavedChangesContext";
+import { useToast } from "../components/Toast";
 
 // Was raw hex (#15803d/#eafaf0 for "green") — those don't adapt under dark mode like every other color
 // token in the app. Now reuses the same --green/--green-soft pair tokens.css already carries dark variants
@@ -72,6 +74,7 @@ export function Step5ArgumentPage() {
   const [issueResolutions, setIssueResolutions] = useState<Record<string, IssueResolutionState>>({});
   const [busy, setBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -103,6 +106,9 @@ export function Step5ArgumentPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, stageRun?.id]);
+
+  // 2026-12-06: same guard as Step4/Step6 — isEdited is a hoisted function declaration (below).
+  useReportUnsavedChanges(originalUnits.some((u) => isEdited(u.argument_unit_id)));
 
   if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
   if (!stageRun) {
@@ -156,7 +162,9 @@ export function Step5ArgumentPage() {
       });
       window.location.href = `/workspaces/${workspaceId}/processing`;
     } catch (e) {
-      setConfirmError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setConfirmError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }

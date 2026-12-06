@@ -34,6 +34,7 @@ import {
   type IssueResolutionState,
 } from "../components/IssueResolutionPanel";
 import { getCurrentStageRun, getStageRunByStage, getWorkspace, getWorkspaceObjects, latestLiveObject, latestLiveObjects, postDecision } from "../api/client";
+import { useToast } from "../components/Toast";
 import type {
   IssueBody,
   OaWorkspace,
@@ -108,6 +109,7 @@ export function Step3StrategyPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+  const { showToast } = useToast();
 
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [strategyResult, setStrategyResult] = useState<StrategyResultBody | null>(null);
@@ -279,7 +281,9 @@ export function Step3StrategyPage() {
       // Common causes: the dev bearer token expired (401 — re-run mint-dev-jwt.sh), or this stage_run_id no
       // longer matches the workspace's current run (409/400). Previously this failed silently; see Daai's
       // "点击没有反应" report, 2026-11-12.
-      setConfirmError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setConfirmError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }

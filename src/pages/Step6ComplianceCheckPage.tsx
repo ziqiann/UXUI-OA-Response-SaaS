@@ -128,6 +128,8 @@ import type {
   OaSummaryBody,
   OaWorkspace,
 } from "../types/workspace";
+import { useReportUnsavedChanges } from "../contexts/UnsavedChangesContext";
+import { useToast } from "../components/Toast";
 
 type CheckStatus = "passed" | "warning" | "failed";
 
@@ -144,6 +146,7 @@ export function Step6ComplianceCheckPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const readonly = searchParams.get("readonly") === "1";
+  const { showToast } = useToast();
 
   // Ids for each textarea's aria-labelledby — see ScrollableTextarea's comment.
   const amendmentsTitleId = useId();
@@ -230,6 +233,11 @@ export function Step6ComplianceCheckPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, stageRun?.id]);
+
+  // 2026-12-06: computed from state directly (not the narrowed isDocEdited/isSummaryEdited consts further
+  // down, which are declared after the !doc/!summary guard below and so aren't safe to reference before a
+  // hook call — hooks must run unconditionally, every render, in the same order).
+  useReportUnsavedChanges(JSON.stringify(doc) !== JSON.stringify(originalDoc) || JSON.stringify(summary) !== JSON.stringify(originalSummary));
 
   if (!workspace) return <p style={{ padding: 32 }}>Loading…</p>;
   if (!stageRun) {
@@ -372,7 +380,9 @@ export function Step6ComplianceCheckPage() {
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setExportError(message);
+      showToast(message, "error");
     } finally {
       setExportingFile(null);
     }
@@ -412,7 +422,9 @@ export function Step6ComplianceCheckPage() {
       // is tested live.
       window.location.href = `/workspaces/${workspaceId}/processing`;
     } catch (e) {
-      setConfirmError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setConfirmError(message);
+      showToast(message, "error");
     } finally {
       setBusy(false);
     }
