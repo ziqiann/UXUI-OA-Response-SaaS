@@ -15,7 +15,12 @@ import { UnsavedChangesProvider } from "./contexts/UnsavedChangesContext";
 
 export function App() {
   return (
-    <BrowserRouter>
+    // basename = import.meta.env.BASE_URL: Vite sets this from the --base build flag (see vite.config.ts /
+    // the patentify.net deploy, which builds with `--base=/app/` since the app is served from that
+    // subfolder there, not the domain root like the Vercel deploy). Without this, react-router matches
+    // routes against the full path (e.g. "/app/cases"), which never matches a route defined as "/cases",
+    // so every page under /app/ rendered blank — this tells it to strip the "/app/" prefix first.
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <ToastProvider>
         <UnsavedChangesProvider>
           <Routes>
