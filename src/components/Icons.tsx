@@ -62,3 +62,21 @@ export function DescriptionIcon({ size = 18, color = "currentColor", style }: Ic
     </svg>
   );
 }
+
+// Added 2026-12-06 — SignInPage restyle: a small leading icon inside the Email/Password fields, same
+// Material Symbols style as the rest of this file (mail/lock glyphs, Apache-2.0).
+export function MailIcon({ size = 18, color = "currentColor", style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0, ...style }} aria-hidden="true">
+      <path d="M4 20q-.825 0-1.413-.588T2 18V6q0-.825.588-1.413T4 4h16q.825 0 1.413.588T22 6v12q0 .825-.588 1.413T20 20Zm8-7 8-5V6l-8 5-8-5v2Z" />
+    </svg>
+  );
+}
+
+export function LockIcon({ size = 18, color = "currentColor", style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0, ...style }} aria-hidden="true">
+      <path d="M6 22q-.825 0-1.413-.588T4 20v-10q0-.825.588-1.413T6 8h1V6q0-2.075 1.463-3.538T12 1q2.075 0 3.538 1.463T17 6v2h1q.825 0 1.413.588T20 10v10q0 .825-.588 1.413T18 22Zm6-5q.825 0 1.413-.588T14 15q0-.825-.588-1.413T12 13q-.825 0-1.413.588T10 15q0 .825.588 1.413T12 17ZM9 8h6V6q0-1.25-.875-2.125T12 3q-1.25 0-2.125.875T9 6Z" />
+    </svg>
+  );
+}
