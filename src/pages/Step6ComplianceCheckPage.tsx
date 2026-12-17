@@ -53,8 +53,12 @@
 //     WorkflowServiceImpl.java's correctionsNeeded()/requireNoUnresolvedIssues() exclude from its own check,
 //     so IssueResolutionPanel never demands a manual answer for these (previously it did, which would have
 //     silently disabled Confirm & Continue here for something the backend never required one for — a real
-//     gap, now fixed). "Open fix step" + ProcessingPage still cover the OTHER path (the attorney choosing to
-//     go edit Step4/5 herself instead of waiting for the automatic pass) exactly as before.
+//     gap, now fixed).
+//     2026-12-17 — the "Open fix step" button that used to sit next to a failing/warning check (navigating
+//     to that earlier step read-only) was removed per Daai's explicit decision: there is no backend path to
+//     actually re-edit an already-confirmed step (WorkflowServiceImpl.rerun() only re-runs the CURRENT
+//     stage), so the button was a dead end dressed up as a fix action. Dropped from this test version rather
+//     than built around, same as the rest of "revisit a confirmed step."
 //
 // Same pass, §5 "确认操作与完成状态不能混用": found and fixed a real bug — a SupplementarySection's
 // "Confirmed" flag used to stay true forever once clicked, even if the attorney kept editing that section's
@@ -305,7 +309,6 @@ export function Step6ComplianceCheckPage() {
     quotes?: Array<{ claim_number: number; passage: string; source: string }>;
     bullets?: string[];
     action: string | null;
-    fixStep?: string;
     autoCorrectNote?: string;
     manualFixNote?: string;
   }> = [
@@ -317,14 +320,20 @@ export function Step6ComplianceCheckPage() {
       quotes: checklist.article_33_check.literal_passages,
       bullets: [...checklist.article_33_check.unsupported_features, ...checklist.article_33_check.unclear_features],
       action: checklist.article_33_check.action_required,
-      fixStep: "step4",
       autoCorrectNote:
         checklist.article_33_check.status === "failed" && article33AutoCorrects
           ? "This will be corrected automatically — clicking Done below starts one automatic pass (Agent 4 rewords the claims, Agent 5 realigns the arguments, Agent 6 rechecks once) instead of requiring a manual fix first."
           : undefined,
+      // 2026-12-17 — Daai explicitly decided to drop "revisit an already-confirmed step" from the test
+      // version rather than pursue a backend fix (there's genuinely no way to re-trigger Agent 3/4 from
+      // here — confirmed from WorkflowServiceImpl.rerun()'s requireStageStatus restriction). This note
+      // used to tell the attorney to "open Step 4 and revise the wording", but that destination is
+      // read-only (see ReadOnlyBanner) and can't actually take an edit — the old "Open fix step" button
+      // that went with this text was a dead end and has been removed along with it. This case is rare in
+      // practice; flag it to the team for now instead of implying an in-app path that doesn't exist.
       manualFixNote:
         checklist.article_33_check.status === "failed" && article33AlreadyAttempted
-          ? "The automatic correction pass already ran once for this and Agent 6's recheck still found the same problem — the backend won't start a second pass. This needs a manual fix now: open Step 4 and revise the amendment's wording (or the strategy behind it, back at Step 3) so it tracks the original disclosure more closely."
+          ? "The automatic correction pass already ran once for this and Agent 6's recheck still found the same problem — the backend won't start a second pass, and there's currently no way to revise an already-confirmed step from here. Flag this round to the team."
           : undefined,
     },
     {
@@ -334,7 +343,6 @@ export function Step6ComplianceCheckPage() {
       check: checklist.article_26_4_check,
       bullets: checklist.article_26_4_check.defects.map((d) => `权利要求${d.claim_number}: ${d.problem}`),
       action: checklist.article_26_4_check.minor_fix_advice,
-      fixStep: "step4",
     },
     {
       key: "three_step_logic",
@@ -343,7 +351,6 @@ export function Step6ComplianceCheckPage() {
       check: checklist.three_step_logic_check,
       bullets: checklist.three_step_logic_check.flaw_location.map((f) => `${f.argument_unit_id} (step ${f.step}): ${f.problem}`),
       action: checklist.three_step_logic_check.optimization_suggestion,
-      fixStep: "step5",
     },
   ];
   const passingCount = checks.filter((c) => c.check.status === "passed").length;
@@ -361,7 +368,7 @@ export function Step6ComplianceCheckPage() {
 
   const allSectionsConfirmed = confirmedSections.amendments && confirmedSections.other_claims && confirmedSections.part_e;
   const statementBlockedReason = anyFailed
-    ? "A compliance check above is failing — fix it (see 'Open Step 4/5' on that check) before the statement can be generated."
+    ? "A compliance check above is failing — resolve it before the statement can be generated."
     : !allSectionsConfirmed
       ? `Confirm ${3 - Object.values(confirmedSections).filter(Boolean).length} more section(s) above.`
       : null;
@@ -552,7 +559,7 @@ export function Step6ComplianceCheckPage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {checks.map(({ key, ...c }) => (
-            <ChecklistRow key={key} {...c} onOpenFixStep={() => navigate(`/workspaces/${workspaceId}/${c.fixStep}?readonly=1`)} />
+            <ChecklistRow key={key} {...c} />
           ))}
         </div>
       </section>
@@ -866,7 +873,6 @@ function ChecklistRow({
   action,
   autoCorrectNote,
   manualFixNote,
-  onOpenFixStep,
 }: {
   title: string;
   subtitle: string;
@@ -874,10 +880,8 @@ function ChecklistRow({
   quotes?: Array<{ claim_number: number; passage: string; source: string }>;
   bullets?: string[];
   action: string | null;
-  fixStep?: string;
   autoCorrectNote?: string;
   manualFixNote?: string;
-  onOpenFixStep: () => void;
 }) {
   const status = check.status as CheckStatus;
   const Icon = STATUS_ICON[status];
@@ -938,11 +942,6 @@ function ChecklistRow({
           <p style={{ fontSize: 12, color: STATUS_COLOR[status], background: STATUS_BG[status], borderRadius: 6, padding: "8px 10px", margin: 0 }}>
             ⚠ {manualFixNote}
           </p>
-        )}
-        {status !== "passed" && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenFixStep} style={{ alignSelf: "flex-start" }}>
-            Open fix step
-          </button>
         )}
       </div>
     </details>
