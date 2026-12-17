@@ -11,11 +11,13 @@
 // there to read from at Step4/5/6 just as it is at Step1 — getStageRunByStage(ws, "parsing") is the same
 // confirmed lookup Step2/Step3 already use for the same reason.
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { getStageRunByStage, getWorkspace } from "../api/client";
 import { useGuardedNavigate } from "../contexts/UnsavedChangesContext";
 import { useTheme, type ThemePreference } from "../hooks/useTheme";
 import { recordCaseHistory } from "../lib/caseHistory";
+import { useAuth } from "../contexts/AuthContext";
+import { LogoutIcon } from "./Icons";
 
 interface CaseIdentity {
   inventionTitle: string;
@@ -31,8 +33,17 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
 export function AppHeader() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const navigate = useGuardedNavigate();
+  const plainNavigate = useNavigate();
   const [theme, setTheme] = useTheme();
   const [identity, setIdentity] = useState<CaseIdentity | null>(null);
+  const { user, signOut } = useAuth();
+
+  async function handleSignOut() {
+    await signOut();
+    // Plain navigate, not useGuardedNavigate — signing out should never be blocked by an
+    // unsaved-changes prompt the way in-app navigation is; the session is already gone.
+    plainNavigate("/sign-in", { replace: true });
+  }
 
   useEffect(() => {
     setIdentity(null);
@@ -147,6 +158,34 @@ export function AppHeader() {
           </button>
         ))}
       </div>
+
+      {user?.email && (
+        <span style={{ fontSize: 12, color: "var(--faint)", flexShrink: 0 }} title={user.email}>
+          {user.email}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={() => void handleSignOut()}
+        title="Sign out"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          background: "none",
+          border: "1px solid var(--rule)",
+          borderRadius: 8,
+          padding: "6px 10px",
+          cursor: "pointer",
+          color: "var(--ink2)",
+          font: "inherit",
+          fontSize: 12,
+          flexShrink: 0,
+        }}
+      >
+        <LogoutIcon size={14} />
+        Sign out
+      </button>
     </header>
   );
 }

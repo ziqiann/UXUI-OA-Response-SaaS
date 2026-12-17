@@ -18,32 +18,67 @@ import type {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const USE_MOCK = import.meta.env.VITE_USE_MOCK_API === "true";
 
-// Dev-only: a bearer token minted with the backend's scripts/mint-dev-jwt.sh, pasted into
-// .env.local (gitignored). Tokens expire after ~8h — re-mint when you start seeing 401s.
-// This is NOT how the shipped product will authenticate; there is no real login endpoint in the
-// backend yet (see README's ## Deploying section: "api-gateway/scripts/mint-dev-jwt.sh ... must be
-// replaced by a real identity provider before onboarding customers"). Swap this for a real
-// session/token store once that exists.
-const DEV_BEARER_TOKEN = import.meta.env.VITE_DEV_BEARER_TOKEN ?? "";
+// Real auth, replacing the old DEV_BEARER_TOKEN/mint-dev-jwt.sh placeholder (2026-12-17). Per the
+// backend README's "Signing in" section: there is no login endpoint on the gateway — every call
+// carries the signed-in user's Identity Platform ID token as a Bearer token, which the gateway
+// verifies itself against Google's public keys. auth.currentUser.getIdToken() both returns the
+// cached token and silently refreshes it first if it's close to expiring (confirmed from the
+// README's own code example), so this always hands back a current, valid token for whoever is
+// signed in right now — or null if nobody is (never throws for "not signed in").
+import { auth } from "../firebase";
+
+async function getAuthToken(): Promise<string | null> {
+  return auth.currentUser ? auth.currentUser.getIdToken() : null;
+}
+
+// Carries the HTTP status so callers (RequireAuth, ProcessingPage, etc.) can tell apart the two
+// auth failure modes the README calls out: "401 = no valid token (sign in again); 403 = no tenant."
+// A plain Error lost this distinction — every failed call looked the same regardless of cause.
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getAuthToken();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(DEV_BEARER_TOKEN ? { Authorization: `Bearer ${DEV_BEARER_TOKEN}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
   });
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(`${init.method ?? "GET"} ${path} failed: ${response.status} ${response.statusText} ${body}`);
+    throw new ApiError(
+      response.status,
+      `${init.method ?? "GET"} ${path} failed: ${response.status} ${response.statusText} ${body}`
+    );
   }
 
   // 204 / empty-body responses (e.g. some decisions calls) — guard against JSON parse on empty text
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+// GET /v1/me — confirmed from the README's code example: "{"user_id": "...", "tenant_id": "...",
+// "roles": ["USER"]}". tenant_id is null for a signed-in user nobody has assigned to a tenant yet
+// (every other route 403s for them) — this is what RequireAuth checks to show the "pending approval"
+// screen instead of letting the app 403-loop on every real call.
+export interface MeResponse {
+  user_id: string;
+  tenant_id: string | null;
+  roles: string[];
+}
+
+export async function getMe(): Promise<MeResponse> {
+  return request<MeResponse>("/v1/me");
 }
 
 // --- Step 0: file upload (3-step, confirmed against the real gateway) ---------
@@ -249,12 +284,13 @@ export type ExportFile =
   | "statement.docx" | "claims-marked.docx" | "claims-clean.docx";
 
 export async function fetchExport(workspaceId: string, file: ExportFile): Promise<Blob> {
+  const token = await getAuthToken();
   const response = await fetch(`${API_BASE_URL}/v1/oa-workspaces/${workspaceId}/exports/${file}`, {
-    headers: DEV_BEARER_TOKEN ? { Authorization: `Bearer ${DEV_BEARER_TOKEN}` } : {},
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(`GET exports/${file} failed: ${response.status} ${response.statusText} ${body}`);
+    throw new ApiError(response.status, `GET exports/${file} failed: ${response.status} ${response.statusText} ${body}`);
   }
   return response.blob();
 }

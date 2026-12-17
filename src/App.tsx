@@ -12,36 +12,40 @@ import { Step6ComplianceCheckPage } from "./pages/Step6ComplianceCheckPage";
 import { AppLayout } from "./components/AppLayout";
 import { ToastProvider } from "./components/Toast";
 import { UnsavedChangesProvider } from "./contexts/UnsavedChangesContext";
+import { AuthProvider } from "./contexts/AuthContext";
+import { RequireAuth } from "./components/RequireAuth";
 
 export function App() {
   return (
-    // basename = import.meta.env.BASE_URL: Vite sets this from the --base build flag (see vite.config.ts /
-    // the patentify.net deploy, which builds with `--base=/app/` since the app is served from that
-    // subfolder there, not the domain root like the Vercel deploy). Without this, react-router matches
-    // routes against the full path (e.g. "/app/cases"), which never matches a route defined as "/cases",
-    // so every page under /app/ rendered blank — this tells it to strip the "/app/" prefix first.
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <ToastProvider>
-        <UnsavedChangesProvider>
-          <Routes>
-            <Route path="/" element={<Navigate to="/sign-in" replace />} />
-            <Route path="/sign-in" element={<SignInPage />} />
-            {/* Everything past Sign In shares the persistent header (back to Cases, case identity, theme
-                toggle) — added 2026-12-06, see AppLayout.tsx/AppHeader.tsx. */}
-            <Route element={<AppLayout />}>
-              <Route path="/cases" element={<CaseManagementPage />} />
-              <Route path="/cases/new/upload" element={<UploadFilesPage />} />
-              <Route path="/workspaces/:workspaceId/processing" element={<ProcessingPage />} />
-              <Route path="/workspaces/:workspaceId/step1" element={<Step1ConfirmInputsPage />} />
-              <Route path="/workspaces/:workspaceId/step2" element={<Step2FeatureMappingPage />} />
-              <Route path="/workspaces/:workspaceId/step3" element={<Step3StrategyPage />} />
-              <Route path="/workspaces/:workspaceId/step4" element={<Step4AmendClaimsPage />} />
-              <Route path="/workspaces/:workspaceId/step5" element={<Step5ArgumentPage />} />
-              <Route path="/workspaces/:workspaceId/step6" element={<Step6ComplianceCheckPage />} />
-            </Route>
-          </Routes>
-        </UnsavedChangesProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <ToastProvider>
+          <UnsavedChangesProvider>
+            <Routes>
+              <Route path="/" element={<Navigate to="/sign-in" replace />} />
+              <Route path="/sign-in" element={<SignInPage />} />
+              {/* Added 2026-12-17 alongside real Firebase auth: everything past Sign In now requires a
+                  signed-in, tenant-assigned user (see RequireAuth.tsx) — previously any route was
+                  reachable by typing its URL directly since sign-in never really checked anything. */}
+              <Route element={<RequireAuth />}>
+                {/* Everything past Sign In shares the persistent header (back to Cases, case identity,
+                    theme toggle) — added 2026-12-06, see AppLayout.tsx/AppHeader.tsx. */}
+                <Route element={<AppLayout />}>
+                  <Route path="/cases" element={<CaseManagementPage />} />
+                  <Route path="/cases/new/upload" element={<UploadFilesPage />} />
+                  <Route path="/workspaces/:workspaceId/processing" element={<ProcessingPage />} />
+                  <Route path="/workspaces/:workspaceId/step1" element={<Step1ConfirmInputsPage />} />
+                  <Route path="/workspaces/:workspaceId/step2" element={<Step2FeatureMappingPage />} />
+                  <Route path="/workspaces/:workspaceId/step3" element={<Step3StrategyPage />} />
+                  <Route path="/workspaces/:workspaceId/step4" element={<Step4AmendClaimsPage />} />
+                  <Route path="/workspaces/:workspaceId/step5" element={<Step5ArgumentPage />} />
+                  <Route path="/workspaces/:workspaceId/step6" element={<Step6ComplianceCheckPage />} />
+                </Route>
+              </Route>
+            </Routes>
+          </UnsavedChangesProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

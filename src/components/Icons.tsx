@@ -80,3 +80,13 @@ export function LockIcon({ size = 18, color = "currentColor", style }: IconProps
     </svg>
   );
 }
+
+// Added 2026-12-17 — AppHeader's real sign-out button, now that Sign In is backed by real Firebase
+// sessions instead of a no-op placeholder.
+export function LogoutIcon({ size = 18, color = "currentColor", style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0, ...style }} aria-hidden="true">
+      <path d="M5 21q-.825 0-1.413-.588T3 19V5q0-.825.588-1.413T5 3h7v2H5v14h7v2Zm11-4-1.375-1.45 2.55-2.55H9v-2h8.175l-2.55-2.55L16 7l5 5Z" />
+    </svg>
+  );
+}
