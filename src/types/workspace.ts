@@ -694,6 +694,28 @@ export interface ClaimSetMappingEntry {
   folded_into_claim_number?: number;
 }
 
+// Added 2026-12-17 — confirmed verbatim from the backend README's "Claims in the views" section
+// (/mnt/user-data/uploads/OA-Response-SaaS/README.md, staged from Daai's Mac and read in full): one
+// entry per claim, in marked_claims_html's own order. Concatenating marked_html in order reconstructs
+// marked_claims_html; joining clean_text with blank lines in claim_ids order reconstructs
+// clean_claims_text — the parts make up the whole exactly. This is what finally unblocks the
+// hover-sync highlighting Daai asked for much earlier in the engagement (there was previously no
+// per-claim marker inside either blob to line the two panes up by).
+// Caveat (README, same section): a claim set made BEFORE 2026-12-11 has no claim_views at all (and
+// marked_claims_html's <p>s have no data-claim-id etc. either) — Step4AmendClaimsPage falls back to
+// the old plain-blob rendering (no hover sync) whenever claim_views is absent/empty, rather than
+// assuming every claim set has this structure.
+export interface ClaimViewEntry {
+  claim_id: string | null; // null for a deleted (folded-away) claim
+  claim_number: number | null;
+  original_claim_id: string;
+  original_claim_number: number;
+  outcome: ClaimAmendmentChange | "folded";
+  folded_into_claim_id?: string;
+  clean_text: string | null; // null if deleted
+  marked_html: string; // this claim's own "<p>…</p>" of marked_claims_html
+}
+
 // ObjectType.CLAIM_SET, claim_set_type "agent_draft" — read via GET .../objects?object_type=claim_set.
 // Gate (confirmed from TextCorrections.java's MODIFICATION Gate + the README): the attorney may edit a
 // CLAIM's claim_text only — kept alongside the original in manual_corrections — sent as an UPDATE ObjectChange
@@ -718,6 +740,9 @@ export interface ClaimSetBody {
   claim_mapping: ClaimSetMappingEntry[]; // every ORIGINAL claim, folded or not
   clean_claims_text: string; // 修改替换页 — the full clean claim set, plain text
   marked_claims_html: string; // 修改对照页 — red strikethrough deletions, blue underline additions
+  // Added 2026-12-17 (see ClaimViewEntry's own comment) — absent/empty for a claim set made before
+  // 2026-12-11; present and non-empty for one made/regenerated after.
+  claim_views?: ClaimViewEntry[];
   renumbering_mapping: Record<string, string>; // "original_claim_8" -> "folded_into_claim_1" / "claim_3 (amended)"
   created_by: string;
   created_from_run_id: string;

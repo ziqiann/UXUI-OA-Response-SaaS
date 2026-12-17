@@ -34,7 +34,7 @@
 // decision_details is auto-filled by the backend for this gate when omitted, so handleConfirm doesn't build
 // one itself (unlike Step3, where strategy_selection has no auto-fill). What's folded or added is changed
 // at Agent 3's gate, by going back and rerunning Agent 4 — not editable here.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { StepStepper } from "../components/StepStepper";
 import { ReadOnlyBanner } from "../components/ReadOnlyBanner";
@@ -93,6 +93,11 @@ export function Step4AmendClaimsPage() {
   const [mappingOpen, setMappingOpen] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportingFile, setExportingFile] = useState<string | null>(null);
+  // Hover-sync highlighting between the tracked and clean panes — finally possible now that claim_views
+  // (and matching data-claim-id attributes inside marked_claims_html) exist (see ClaimViewEntry's comment
+  // in types/workspace.ts). This was blocked for most of the engagement on both blobs being opaque text
+  // with no per-claim marker to line them up by.
+  const [hoveredClaimId, setHoveredClaimId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -148,6 +153,20 @@ export function Step4AmendClaimsPage() {
         </p>
       </div>
     );
+  }
+
+  // Event delegation on the pane container, rather than a handler per claim paragraph — works for both
+  // the dangerouslySetInnerHTML marked pane (its <p data-claim-id> elements aren't React elements we could
+  // attach a handler to directly) and the claim_views-rendered clean pane. relatedTarget check on mouseOut
+  // avoids flicker when the pointer moves between a <p> and its own <ins>/<del> children.
+  function handlePaneMouseOver(e: ReactMouseEvent<HTMLDivElement>) {
+    const el = (e.target as HTMLElement).closest("[data-claim-id]");
+    const id = el?.getAttribute("data-claim-id");
+    if (id) setHoveredClaimId(id);
+  }
+  function handlePaneMouseOut(e: ReactMouseEvent<HTMLDivElement>) {
+    const related = e.relatedTarget as HTMLElement | null;
+    if (!related?.closest?.("[data-claim-id]")) setHoveredClaimId(null);
   }
 
   function textFor(claim: ClaimBody): string {
@@ -221,6 +240,13 @@ export function Step4AmendClaimsPage() {
     }
   }
 
+  const claimViews = claimSet.claim_views ?? [];
+  const hasClaimViews = claimViews.length > 0;
+  // Defensive: claim_id is a backend-generated id in a confirmed format (e.g. "CLM_OA01_DRAFT01_01",
+  // README's own example) — this just refuses to interpolate anything unexpected into the <style> tag
+  // below rather than trusting it blindly.
+  const safeHoveredClaimId = hoveredClaimId && /^[A-Za-z0-9_-]+$/.test(hoveredClaimId) ? hoveredClaimId : null;
+
   return (
     <div style={{ padding: 32, maxWidth: 1400, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
       <StepStepper currentStep="amend-claims" workspaceId={workspaceId} />
@@ -292,15 +318,52 @@ export function Step4AmendClaimsPage() {
           fields — see the file header), but there is no confirmed backend contract for editing either of
           them directly or for keeping two such views "in sync" as you type. The real edit path is still the
           per-claim cards below (claim_text only, per the MODIFICATION gate) — editing there and confirming is
-          what actually changes these two views, on the next load. */}
+          what actually changes these two views, on the next load.
+
+          Hover-sync (2026-12-17): claim_views gives each claim a stable claim_id shared by both panes
+          (marked_claims_html's own <p data-claim-id> and claim_views[].clean_text/marked_html — see
+          ClaimViewEntry's comment in types/workspace.ts), so hovering a claim in either pane can now
+          highlight the same claim in the other. Falls back to the old plain-blob rendering below (no hover
+          affordance, same as before) for a claim set made before 2026-12-11, which has neither claim_views
+          nor the data-claim-id attributes to hang this on. */}
+      {hasClaimViews && (
+        <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Hover a claim in either pane to see it highlighted in the other.</span>
+      )}
+      {safeHoveredClaimId && (
+        <style>{`[data-step4-claim-pane] [data-claim-id="${safeHoveredClaimId}"] { background: var(--amber-soft); outline: 1px solid var(--amber); border-radius: 4px; }`}</style>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         <DocPane title="Amended Claims — tracked changes" badge="redline">
-          <div style={{ fontSize: 13.5, lineHeight: 1.9 }} dangerouslySetInnerHTML={{ __html: claimSet.marked_claims_html }} />
+          <div
+            data-step4-claim-pane
+            style={{ fontSize: 13.5, lineHeight: 1.9 }}
+            onMouseOver={hasClaimViews ? handlePaneMouseOver : undefined}
+            onMouseOut={hasClaimViews ? handlePaneMouseOut : undefined}
+            dangerouslySetInnerHTML={{ __html: claimSet.marked_claims_html }}
+          />
         </DocPane>
         <DocPane title="Amended Claims — clean" badge="clean">
-          <pre style={{ fontSize: 13.5, lineHeight: 1.9, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
-            {claimSet.clean_claims_text}
-          </pre>
+          {hasClaimViews ? (
+            <div data-step4-claim-pane onMouseOver={handlePaneMouseOver} onMouseOut={handlePaneMouseOut}>
+              {claimViews
+                .filter((v) => v.clean_text != null)
+                .map((v) => (
+                  <p
+                    key={v.original_claim_id}
+                    data-claim-id={v.claim_id ?? undefined}
+                    data-claim-number={v.claim_number ?? undefined}
+                    data-outcome={v.outcome}
+                    style={{ fontSize: 13.5, lineHeight: 1.9, whiteSpace: "pre-wrap", margin: "0 0 14px" }}
+                  >
+                    {v.clean_text}
+                  </p>
+                ))}
+            </div>
+          ) : (
+            <pre style={{ fontSize: 13.5, lineHeight: 1.9, whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
+              {claimSet.clean_claims_text}
+            </pre>
+          )}
         </DocPane>
       </div>
 
