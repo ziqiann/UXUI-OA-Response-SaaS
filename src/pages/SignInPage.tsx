@@ -10,7 +10,7 @@
 // an unmapped code is more likely a real misconfiguration (wrong project, blocked origin) worth
 // seeing, not something to paper over.
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MailIcon, LockIcon } from "../components/Icons";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -245,6 +245,15 @@ export function SignInPage() {
         >
           {mode === "sign-in" ? "Forgot your password?" : "Back to sign in"}
         </button>
+
+        {mode === "sign-in" && (
+          <Link
+            to="/request-access"
+            style={{ display: "block", marginTop: 10, textAlign: "center", fontSize: 13, color: "var(--faint)" }}
+          >
+            New here? Request access
+          </Link>
+        )}
       </form>
     </div>
   );

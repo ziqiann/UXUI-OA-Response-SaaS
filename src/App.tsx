@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { SignInPage } from "./pages/SignInPage";
+import { RequestAccessPage } from "./pages/RequestAccessPage";
 import { CaseManagementPage } from "./pages/CaseManagementPage";
 import { UploadFilesPage } from "./pages/UploadFilesPage";
 import { ProcessingPage } from "./pages/ProcessingPage";
@@ -24,6 +25,9 @@ export function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/sign-in" replace />} />
               <Route path="/sign-in" element={<SignInPage />} />
+              {/* Added 2026-12-17 — Daai's semi-automatic registration flow: a prospective user applies
+                  here, she reviews and adds them herself (idp-user.sh). No auth needed to reach this. */}
+              <Route path="/request-access" element={<RequestAccessPage />} />
               {/* Added 2026-12-17 alongside real Firebase auth: everything past Sign In now requires a
                   signed-in, tenant-assigned user (see RequireAuth.tsx) — previously any route was
                   reachable by typing its URL directly since sign-in never really checked anything. */}
