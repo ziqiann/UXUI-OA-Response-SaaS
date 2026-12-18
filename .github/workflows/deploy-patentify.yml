@@ -1,0 +1,63 @@
+# Auto-deploy to patentify.net/app/ on every push to main - added 2026-12-18 per Daai's request to
+# stop manually zipping/uploading dist-app after every change. Builds the SPA with --base=/app/ (same
+# recipe used for every manual patentify.net upload so far - see src/App.tsx's basename comment for why
+# that flag matters) and FTPs the result straight into the deploy account's home, which Daai scoped to
+# public_html/app on SiteGround's end (FTP Accounts -> deploy@patentify.net -> Change Home), so
+# server-dir below can just be the account root.
+#
+# Needs 4 repository secrets (Settings -> Secrets and variables -> Actions), from SiteGround's
+# Site Tools -> Site -> FTP Accounts page for the deploy@patentify.net account:
+#   FTP_HOST      e.g. ftp.patentify.net
+#   FTP_PORT      21 (SiteGround's plain-FTP port shown on that page)
+#   FTP_USERNAME  deploy@patentify.net
+#   FTP_PASSWORD  (set via "Change Password" on that account)
+#
+# The VITE_* build-time values below are NOT secrets - they're the same staging config already
+# committed in .env.example (the Firebase API key is a public-by-design browser key per the backend
+# README). Vercel's deploy (building at domain root, no --base flag) is unaffected by this workflow.
+name: Deploy to patentify.net
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "tsconfig*.json"
+      - ".github/workflows/deploy-patentify.yml"
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      - run: npx tsc -b
+
+      - run: npx vite build --base=/app/ --outDir dist-app
+        env:
+          VITE_API_BASE_URL: https://api-gateway-4tsui5nmaa-uw.a.run.app
+          VITE_FIREBASE_PROJECT_ID: oaresponsestg
+          VITE_FIREBASE_API_KEY: AIzaSyAbnx2BjMvl65qdOxt_20WiqggQB7sur3I
+          VITE_USE_MOCK_API: "false"
+
+      - name: Deploy over FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          port: ${{ secrets.FTP_PORT }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftp
+          local-dir: ./dist-app/
+          server-dir: ./
