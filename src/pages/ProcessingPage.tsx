@@ -3,7 +3,7 @@
 // "waiting_for_user" (or the stage fails), then routes into the Step N screen.
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getCurrentStageRun, pollWorkspaceUntilWaiting, STAGE_TO_ROUTE } from "../api/client";
+import { getCurrentStageRun, pollWorkspaceUntilWaiting, postDecision, STAGE_TO_ROUTE } from "../api/client";
 import type { OaWorkspace } from "../types/workspace";
 
 // Daai's feedback (2026-11-30): this screen can sit on "Processing…" for minutes (Agent 6 in particular —
@@ -30,11 +30,20 @@ export function ProcessingPage() {
   const navigate = useNavigate();
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set only alongside the "stage failed" error above, so the Retry button below only ever targets a
+  // run we've actually confirmed is in the failed state — never shown for a plain network/fetch error.
+  const [failedStageRunId, setFailedStageRunId] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  // Bumping this re-runs the effect below from scratch — the only way to restart pollWorkspaceUntilWaiting
+  // after a retry without duplicating its whole setup here.
+  const [retryNonce, setRetryNonce] = useState(0);
   const elapsed = useElapsedSeconds();
 
   useEffect(() => {
     if (!workspaceId) return;
     let cancelled = false;
+    setError(null);
+    setFailedStageRunId(null);
 
     pollWorkspaceUntilWaiting(workspaceId, {
       onTick: (ws) => !cancelled && setWorkspace(ws),
@@ -45,8 +54,15 @@ export function ProcessingPage() {
       .then((ws) => {
         if (cancelled) return;
         if (ws.workflow.stage_status === "failed") {
-          const runError = getCurrentStageRun(ws)?.error;
+          const currentRun = getCurrentStageRun(ws);
+          const runError = currentRun?.error;
           setError(runError?.message ?? "This stage failed. Ask the backend team to check the logs, or retry.");
+          // 2026-12-25 — Daai noticed this message promised "or retry" with no actual button to do it.
+          // DecisionRequest's confirmed "rerun" decision (types/workspace.ts, backed by
+          // WorkflowServiceImpl.rerun() — confirmed in an earlier session to re-run the CURRENT stage
+          // while it's FAILED or AWAITING_CONFIRMATION) is exactly this situation, so this now wires a
+          // real Retry button to it below instead of leaving the word as an empty promise.
+          setFailedStageRunId(currentRun?.id ?? null);
           return;
         }
         console.log("[Processing] raw workflow (to confirm current_stage's real serialized value):", ws.workflow);
@@ -76,7 +92,25 @@ export function ProcessingPage() {
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, navigate]);
+  }, [workspaceId, navigate, retryNonce]);
+
+  async function handleRetry() {
+    if (!workspaceId || !failedStageRunId) return;
+    setRetrying(true);
+    try {
+      // decision_details' exact required shape for a "rerun" decision (if any) hasn't been re-confirmed
+      // against live backend source this session — omitted here, same as "approve" already does at every
+      // other gate when it isn't required. If the backend actually rejects a bare rerun, that surfaces as
+      // the error below rather than this guessing a shape it hasn't seen.
+      await postDecision(workspaceId, { stage_run_id: failedStageRunId, decision: "rerun" });
+      setWorkspace(null);
+      setRetryNonce((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
     <div style={{ display: "grid", placeItems: "center", minHeight: "60vh", textAlign: "center" }}>
@@ -104,6 +138,17 @@ export function ProcessingPage() {
             for Agent 6 (several sub-calls run in parallel, then one final summary call). */}
         <p style={{ color: "var(--faint)", fontSize: 12 }}>Still working… {formatElapsed(elapsed)} elapsed</p>
         {error && <p style={{ color: "var(--red)" }}>{error}</p>}
+        {failedStageRunId && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void handleRetry()}
+            disabled={retrying}
+            style={{ marginTop: 10 }}
+          >
+            {retrying ? "Retrying…" : "Retry this stage"}
+          </button>
+        )}
       </div>
     </div>
   );

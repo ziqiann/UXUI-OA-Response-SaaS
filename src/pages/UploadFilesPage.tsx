@@ -182,16 +182,40 @@ export function UploadFilesPage() {
           />
         </div>
 
-        {/* Optional cited references */}
+        {/* Optional cited references — 2026-12-25: restyled per Daai's screenshot note to match the two
+            required UploadBox panels at left (same bordered/padded card, same "KICKER" + "(PDF)" labeling
+            pattern, same "Click to upload" wording) instead of the bare text-input-plus-small-button row
+            this used to be. */}
         <section style={panelStyle}>
           <p style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4, marginTop: 0 }}>
             Optional cited references, as many as this OA cites
           </p>
           {citedRefs.map((row) => (
-            <div key={row.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
+            <div
+              key={row.id}
+              style={{
+                border: "1px solid var(--rule)",
+                borderRadius: 10,
+                padding: 16,
+                background: "var(--white)",
+                marginBottom: 12,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                <p style={{ fontSize: 11, color: "var(--faint)", textTransform: "uppercase", letterSpacing: 0.4, margin: "0 0 8px" }}>
+                  Cited reference · optional (PDF)
+                </p>
+                <button
+                  onClick={() => removeReferenceRow(row.id)}
+                  aria-label="Remove reference"
+                  style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16, color: "var(--faint)", lineHeight: 1 }}
+                >
+                  ✕
+                </button>
+              </div>
               <input
-                style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
-                placeholder="公开号，如CN110974227A"
+                style={{ ...inputStyle, marginBottom: 10 }}
+                placeholder="公开号，如CN110974227A（PDF）"
                 value={row.publicationNumber}
                 onChange={(e) => updateReferenceRow(row.id, { publicationNumber: e.target.value })}
               />
@@ -205,7 +229,8 @@ export function UploadFilesPage() {
               <label
                 htmlFor={`cited-ref-file-${row.id}`}
                 style={{
-                  padding: "10px 14px",
+                  display: "inline-block",
+                  padding: "10px 16px",
                   border: "1px solid var(--rule)",
                   borderRadius: 6,
                   fontWeight: 600,
@@ -216,15 +241,8 @@ export function UploadFilesPage() {
                   color: row.file ? "var(--blue)" : "inherit",
                 }}
               >
-                {row.file ? "✓ " + truncate(row.file.name) : "Upload"}
+                {row.file ? "✓ " + truncate(row.file.name) : "Click to upload"}
               </label>
-              <button
-                onClick={() => removeReferenceRow(row.id)}
-                aria-label="Remove reference"
-                style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16, color: "var(--faint)" }}
-              >
-                ✕
-              </button>
             </div>
           ))}
           <button
