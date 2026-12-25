@@ -19,6 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -40,6 +41,14 @@ interface AuthContextValue {
   // RequireAuth can show a real error instead of silently treating it as "pending approval".
   profileError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
+  // 2026-12-25 — Daai's updated decision: self-service sign-up is fine, as long as a freshly
+  // self-registered account still can't see any real case data until she grants it a tenant. This
+  // reuses that exact gate for free: createUserWithEmailAndPassword makes a real Identity Platform
+  // user with no tenant, so onAuthStateChanged picks them up, GET /v1/me comes back tenant_id: null
+  // (same as a user she'd have added herself via idp-user.sh), and RequireAuth already shows
+  // PendingApprovalPage for that case — nothing about the approval gate itself changes, only how the
+  // Identity Platform account gets created in the first place.
+  signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -94,6 +103,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithEmailAndPassword(auth, email, password);
   }
 
+  async function signUp(email: string, password: string) {
+    await createUserWithEmailAndPassword(auth, email, password);
+  }
+
   async function signOut() {
     await firebaseSignOut(auth);
   }
@@ -111,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileLoading,
         profileError,
         signIn,
+        signUp,
         signOut,
         resetPassword,
         refreshProfile: loadProfile,

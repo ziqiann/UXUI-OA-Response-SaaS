@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { SignInPage } from "./pages/SignInPage";
+import { SignUpPage } from "./pages/SignUpPage";
 import { RequestAccessPage } from "./pages/RequestAccessPage";
 import { CaseManagementPage } from "./pages/CaseManagementPage";
 import { UploadFilesPage } from "./pages/UploadFilesPage";
@@ -25,8 +26,13 @@ export function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/sign-in" replace />} />
               <Route path="/sign-in" element={<SignInPage />} />
-              {/* Added 2026-12-17 — Daai's semi-automatic registration flow: a prospective user applies
-                  here, she reviews and adds them herself (idp-user.sh). No auth needed to reach this. */}
+              {/* Added 2026-12-25 — Daai's updated decision: real self-service sign-up (email +
+                  password, creates a real Identity Platform account) replaces the mailto
+                  /request-access form as the front door, but the approval step itself is unchanged —
+                  see SignUpPage.tsx and AuthContext.signUp's comments. */}
+              <Route path="/sign-up" element={<SignUpPage />} />
+              {/* Kept, unlinked from Sign In — not deleted in case it's still wanted as a fallback, but
+                  no longer the primary "new here" path per Daai's 2026-12-25 decision. */}
               <Route path="/request-access" element={<RequestAccessPage />} />
               {/* Added 2026-12-17 alongside real Firebase auth: everything past Sign In now requires a
                   signed-in, tenant-assigned user (see RequireAuth.tsx) — previously any route was

@@ -248,10 +248,10 @@ export function SignInPage() {
 
         {mode === "sign-in" && (
           <Link
-            to="/request-access"
+            to="/sign-up"
             style={{ display: "block", marginTop: 10, textAlign: "center", fontSize: 13, color: "var(--faint)" }}
           >
-            New here? Request access
+            New here? Create an account
           </Link>
         )}
       </form>
