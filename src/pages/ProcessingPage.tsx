@@ -30,9 +30,16 @@ export function ProcessingPage() {
   const navigate = useNavigate();
   const [workspace, setWorkspace] = useState<OaWorkspace | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Set only alongside the "stage failed" error above, so the Retry button below only ever targets a
-  // run we've actually confirmed is in the failed state — never shown for a plain network/fetch error.
+  // Set only alongside a confirmed "stage failed" state, so the Retry button below only ever targets
+  // a run we've actually confirmed is in the failed state — never shown for a plain network/fetch error.
   const [failedStageRunId, setFailedStageRunId] = useState<string | null>(null);
+  // 2026-12-30 — backend README's "When a run fails" section, pulled verbatim, confirms the real
+  // shape: workflow.failure.retryable says whether Retry is even worth offering (false means
+  // something outside the run has to change first — a key, credits, a re-uploaded file — and
+  // retrying fails the same way again), so this now gates the button on that instead of always
+  // showing it. user_message is what the README says to show the user; it never names the model
+  // provider or a key, unlike the StageRun.error/detail text this used to show.
+  const [retryable, setRetryable] = useState(true);
   const [retrying, setRetrying] = useState(false);
   // Bumping this re-runs the effect below from scratch — the only way to restart pollWorkspaceUntilWaiting
   // after a retry without duplicating its whole setup here.
@@ -44,6 +51,7 @@ export function ProcessingPage() {
     let cancelled = false;
     setError(null);
     setFailedStageRunId(null);
+    setRetryable(true);
 
     pollWorkspaceUntilWaiting(workspaceId, {
       onTick: (ws) => !cancelled && setWorkspace(ws),
@@ -55,13 +63,20 @@ export function ProcessingPage() {
         if (cancelled) return;
         if (ws.workflow.stage_status === "failed") {
           const currentRun = getCurrentStageRun(ws);
-          const runError = currentRun?.error;
-          setError(runError?.message ?? "This stage failed. Ask the backend team to check the logs, or retry.");
+          const failure = ws.workflow.failure;
+          // README: "workflow.failure is set only while stage_status is failed" — so this should
+          // always be present here. Falling back to the old generic text only for the case where an
+          // older/un-upgraded backend response genuinely omits it, rather than assuming it's always there.
+          setError(
+            failure?.user_message ?? "This stage failed. Ask the backend team to check the logs, or retry."
+          );
+          setRetryable(failure?.retryable ?? true);
           // 2026-12-25 — Daai noticed this message promised "or retry" with no actual button to do it.
           // DecisionRequest's confirmed "rerun" decision (types/workspace.ts, backed by
           // WorkflowServiceImpl.rerun() — confirmed in an earlier session to re-run the CURRENT stage
-          // while it's FAILED or AWAITING_CONFIRMATION) is exactly this situation, so this now wires a
-          // real Retry button to it below instead of leaving the word as an empty promise.
+          // while it's FAILED or AWAITING_CONFIRMATION) is exactly this situation, so this wires a real
+          // Retry button to it below instead of leaving the word as an empty promise — now shown only
+          // when the backend itself says retrying is worth trying (see `retryable` above).
           setFailedStageRunId(currentRun?.id ?? null);
           return;
         }
@@ -138,7 +153,7 @@ export function ProcessingPage() {
             for Agent 6 (several sub-calls run in parallel, then one final summary call). */}
         <p style={{ color: "var(--faint)", fontSize: 12 }}>Still working… {formatElapsed(elapsed)} elapsed</p>
         {error && <p style={{ color: "var(--red)" }}>{error}</p>}
-        {failedStageRunId && (
+        {failedStageRunId && retryable && (
           <button
             type="button"
             className="btn btn-secondary"
@@ -148,6 +163,16 @@ export function ProcessingPage() {
           >
             {retrying ? "Retrying…" : "Retry this stage"}
           </button>
+        )}
+        {/* retryable: false per the backend README means rerunning unchanged will just fail the same
+            way again until something outside the run changes (an expired key, exhausted quota, an
+            unreadable file) — showing Retry there would be actively misleading, so this tells the
+            user what the README says to say instead: it's on us (or needs a different file), not
+            something clicking Retry again can fix. */}
+        {failedStageRunId && !retryable && (
+          <p style={{ color: "var(--faint)", fontSize: 12, marginTop: 10 }}>
+            This needs attention from the team before it can be re-run — retrying now won't help.
+          </p>
         )}
       </div>
     </div>

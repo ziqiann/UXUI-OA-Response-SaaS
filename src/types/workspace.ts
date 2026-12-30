@@ -29,6 +29,21 @@ export type WorkspaceStatus = "in_progress" | "waiting_for_user" | "completed" |
 // way). "pending" is an educated guess for "queued, not started yet" — not seen for real yet.
 export type StageStatus = "pending" | "running" | "awaiting_confirmation" | "failed";
 
+// Confirmed verbatim from the backend README's "When a run fails" table (2026-12-30 pull). The
+// README itself says to treat an unknown code as "internal" (new codes may be added later), hence
+// workflow.failure.code above is typed as `FailureCode | string` rather than this union alone.
+export type FailureCode =
+  | "llm_auth_failed" // not retryable — our API key, needs replacing
+  | "llm_quota_exhausted" // not retryable — provider account out of credit/quota
+  | "llm_request_rejected" // not retryable — provider refused the request itself
+  | "source_file_unavailable" // not retryable — an uploaded file couldn't be read
+  | "llm_rate_limited" // retryable
+  | "llm_unavailable" // retryable — provider timed out / down
+  | "llm_output_unusable" // retryable — unusable answer (cut off, invalid JSON, off schema)
+  | "agent_timeout" // retryable — ran over the stage's time limit
+  | "output_rejected" // retryable — workflow-service refused the agent's output
+  | "internal"; // retryable — catch-all, including pre-2026-12-30 unclassified failures
+
 // Confirmed authoritatively 2026-11-25 by reading oa-stage-sdk's WorkflowStage.java directly: each enum
 // value's @JsonValue code() is just name().toLowerCase() — PARSING/FACT_VERIFICATION/STRATEGY/MODIFICATION/
 // DEBATE/INTEGRATION. "modification" had already been caught live after "amendment" (guessed from the
@@ -89,6 +104,19 @@ export interface OaWorkspace {
     stage_status: StageStatus;
     // Pass this exact id back in POST .../decisions — it identifies *this* run, not the stage in general.
     current_run_id: string;
+    // Confirmed verbatim from the backend README's "When a run fails" section (2026-12-30 pull) — set
+    // only while stage_status is "failed". error.message on the matching StageRun holds the same text
+    // as failure.detail (technical, for support/logs) — user_message is what a user should actually
+    // see, and it never names the model provider or a key. Branch UI on `code`, never on message text.
+    failure?: {
+      code: FailureCode | string; // unknown codes (future additions) should be treated as "internal"
+      // Whether re-running the SAME stage unchanged may succeed. false means something outside the
+      // run has to change first (a key, credits, a re-uploaded file) — offering Retry would just fail
+      // the same way again. True means Retry is worth showing (rate limit, transient outage, etc).
+      retryable: boolean;
+      user_message: string; // render verbatim — never names the model provider or a key
+      detail: string; // technical, may quote the provider — for logs/support, not for the end user
+    } | null;
   };
   // Every attempt of every stage, oldest first. The one matching workflow.current_run_id is "now".
   stage_runs: StageRun[];
